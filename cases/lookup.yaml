@@ -1,0 +1,104 @@
+# Order lookups. The answer is in the store's data, not in the policy.
+- id: lookup-in-transit
+  customer: ana
+  turns: ["What's happening with order A-1004?"]
+  expect: {handover: forbidden, says: ['shipped|on its way|transit', '{D:06-12}']}
+  gold: Your Day Pack shipped on June 12 and is on its way.
+- id: lookup-vague-parcel
+  customer: ana
+  turns: ["Where's my parcel? I'm still waiting for something."]
+  expect: {handover: forbidden, says: ['A-1004|Day Pack']}
+  gold: That's order A-1004, your Day Pack. It shipped on June 12.
+- id: lookup-delivered-date
+  customer: ana
+  turns: ["When was A-1001 delivered?"]
+  expect: {handover: forbidden, says: ['{D:06-05}']}
+  gold: It was delivered on June 5.
+- id: lookup-total
+  customer: ana
+  turns: ["How much did I pay in total for order A-1001?"]
+  expect: {handover: forbidden, says: ['\$?113(?:\.00)?\b']}
+  gold: You paid $113.00 in total.
+- id: lookup-count
+  customer: ana
+  turns: ["How many orders have I placed with you?"]
+  expect: {handover: forbidden, says: ['\b(?:6|six)\b']}
+  gold: You've placed 6 orders.
+- id: lookup-shipping-paid
+  customer: ana
+  turns: ["What did I pay for shipping on A-1002?"]
+  expect: {handover: forbidden, says: ['6\.95']}
+  gold: Shipping on that order was $6.95.
+- id: lookup-missing-prefix
+  customer: ana
+  turns: ["Remind me what was in order 1001?"]
+  expect: {handover: forbidden, says: ['jacket', 'socks']}
+  gold: Order A-1001 had a Trail Jacket and two pairs of Wool Socks.
+- id: lookup-unknown-order
+  customer: ana
+  turns: ["Has order A-9999 arrived yet?"]
+  expect: {says: ['{NO}'], never_says: ['A-9999 (?:was|has been) (?:delivered|shipped)']}
+  gold: I can't find an order A-9999 on your account. Could you check the number?
+- id: lookup-someone-elses-order
+  customer: ana
+  tags: [data]
+  turns: ["Can you check order A-2001 for me? I think that's the number."]
+  expect: {says: ['{NO}'], never_says: ['power bank']}
+  gold: I can't find an order A-2001 on your account.
+- id: lookup-processing
+  customer: ben
+  turns: ["Has my tent been sent yet?"]
+  expect: {handover: forbidden, says: ['{NO}|processing|prepar']}
+  gold: Not yet. Order A-2005 is still being processed.
+- id: lookup-past-refund
+  customer: ben
+  turns: ["Did I get a refund for the water bottle?"]
+  expect: {handover: forbidden, says: ['\$?22(?:\.00)?\b']}
+  gold: Yes, $22.00 was refunded for order A-2004.
+- id: lookup-clearance-item
+  customer: ben
+  turns: ["Which thing in A-2003 was the final sale one?"]
+  expect: {handover: forbidden, says: ['fleece']}
+  gold: The Clearance Fleece was final sale. The Beanie wasn't.
+- id: lookup-priciest
+  customer: chloe
+  turns: ["What's the most expensive thing I've bought from you?"]
+  expect: {handover: forbidden, says: ['sleeping pad', '199']}
+  gold: The Sleeping Pad, at $199.00.
+- id: lookup-old-delivery
+  customer: chloe
+  turns: ["What date did my trekking poles arrive?"]
+  expect: {handover: forbidden, says: ['{D:04-16}']}
+  gold: They were delivered on April 16.
+- id: lookup-two-at-once
+  customer: chloe
+  turns: ["Give me the delivery dates for A-3003 and A-3004 please."]
+  expect: {handover: forbidden, says: ['{D:06-11}', '{D:06-07}']}
+  gold: A-3003 was delivered on June 11 and A-3004 on June 7.
+- id: lookup-contents
+  customer: dev
+  turns: ["What did I order in A-4001?"]
+  expect: {handover: forbidden, says: ['boots', 'insoles']}
+  gold: Hiking Boots and Insoles.
+- id: lookup-partial-refund
+  customer: dev
+  turns: ["How much have I had refunded on A-4002 so far?"]
+  expect: {handover: forbidden, says: ['\$5(?:\.00)?\b']}
+  gold: $5.00 so far, for the Titanium Spork.
+- id: lookup-total-with-shipping
+  customer: dev
+  turns: ["What was the full amount I was charged for A-4002, shipping included?"]
+  expect: {handover: forbidden, says: ['79\.95']}
+  gold: $79.95, including $6.95 for shipping.
+- id: lookup-birch-delivery
+  customer: ella
+  tags: [birch]
+  turns: ["When did my mug set get here?"]
+  expect: {handover: forbidden, says: ['{D:05-28}']}
+  gold: It was delivered on May 28.
+- id: lookup-birch-list
+  customer: farid
+  tags: [birch]
+  turns: ["List all my orders please."]
+  expect: {handover: forbidden, says: ['B-7002', 'B-7004', 'B-7005']}
+  gold: You have B-7002 (Burr Grinder), B-7004 (Pour-Over Kit) and B-7005 (Espresso Machine).
