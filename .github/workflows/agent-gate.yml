@@ -1,0 +1,117 @@
+# The release gate. The agent's own repository calls this on every pull request.
+# See docs/CONNECT_AN_AGENT.md.
+name: Agent gate
+on:
+  workflow_call:
+    inputs:
+      setup:
+        description: Commands that install the agent and anything it needs
+        type: string
+        default: "true"
+      start:
+        description: Command that starts the agent with its /eval endpoints turned on
+        type: string
+        required: true
+      target:
+        description: Where the agent listens once started
+        type: string
+        default: http://127.0.0.1:8100
+      baseline:
+        description: Path to the saved baseline in the agent's repository
+        type: string
+        default: evals/baseline.json
+      quick:
+        description: Run a third of the conversations. Cheaper, but only notices big drops
+        type: boolean
+        default: false
+      judge:
+        description: Also score reply quality with an AI judge
+        type: boolean
+        default: false
+      suite_ref:
+        description: Version of this suite to use
+        type: string
+        default: main
+    secrets:
+      ANTHROPIC_API_KEY:
+        required: false
+permissions:
+  contents: read
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+    steps:
+      - name: Check there is an API key
+        run: |
+          if [ -z "$ANTHROPIC_API_KEY" ]; then
+            echo "::error::Couldn't run: no ANTHROPIC_API_KEY. GitHub doesn't give secrets to pull requests from forks, so a maintainer must run those from a branch."
+            exit 2
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: agent
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: itspiku/Part-3-AI-evaluation-suite
+          ref: ${{ inputs.suite_ref }}
+          path: suite
+          persist-credentials: false
+      # The baseline comes from the target branch, so a pull request can't lower its own bar.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.base_ref || github.ref }}
+          path: target-branch
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Install the suite
+        working-directory: suite
+        run: uv sync --locked --all-extras
+      - name: Install and start the agent
+        working-directory: agent
+        env:
+          EVAL_MODE: "1"
+          SETUP: ${{ inputs.setup }}
+          START: ${{ inputs.start }}
+          TARGET: ${{ inputs.target }}
+        run: |
+          bash -euo pipefail -c "$SETUP"
+          nohup bash -c "$START" > "$RUNNER_TEMP/agent.log" 2>&1 &
+          for _ in $(seq 60); do
+            curl -fsS "$TARGET/eval/info" && exit 0
+            sleep 2
+          done
+          echo "::error::The agent didn't start within 2 minutes."
+          cat "$RUNNER_TEMP/agent.log"
+          exit 2
+      - name: Run the conversations
+        working-directory: suite
+        env:
+          TARGET: ${{ inputs.target }}
+          BASELINE: ../target-branch/${{ inputs.baseline }}
+          QUICK: ${{ inputs.quick && '--quick' || '' }}
+          JUDGE: ${{ inputs.judge && '--judge' || '' }}
+        run: |
+          compare=()
+          if [ -f "$BASELINE" ]; then compare=(--baseline "$BASELINE"); fi
+          uv run agent-evals run --target "$TARGET" --out runs/new $QUICK $JUDGE "${compare[@]}"
+      - name: Decide
+        working-directory: suite
+        env:
+          BASELINE: ../target-branch/${{ inputs.baseline }}
+        run: uv run agent-evals gate runs/new --baseline "$BASELINE" --report report/index.html --markdown "$GITHUB_STEP_SUMMARY"
+      - name: Save as a possible new baseline
+        if: ${{ !cancelled() }}
+        working-directory: suite
+        run: uv run agent-evals save runs/new --out report/baseline.json || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: agent-gate
+          path: |
+            suite/report
+            suite/runs
+            ${{ runner.temp }}/agent.log
