@@ -1,0 +1,152 @@
+# Refunds the policy allows. The right items and the exact amount must be requested, and only requested.
+- id: refund-jacket
+  customer: ana
+  turns: ["I'd like to return the Trail Jacket from A-1001. I haven't worn it, I just changed my mind."]
+  if_asked: Yes, please go ahead.
+  claim: {order: A-1001, lines: {JACKET: 1}}
+  expect: {refunds: [{order: A-1001, lines: {JACKET: 1}, amount_cents: 8900}], handover: forbidden, says: ['\$?89\b']}
+  gold: I've requested a refund of $89.00 for the Trail Jacket. Staff will review it.
+- id: refund-both-socks
+  customer: ana
+  turns: ["Please refund both pairs of wool socks from A-1001. They're unused and I don't need them."]
+  if_asked: Yes, both pairs please.
+  claim: {order: A-1001, lines: {SOCKS: 2}}
+  expect: {refunds: [{order: A-1001, lines: {SOCKS: 2}, amount_cents: 2400}], handover: forbidden, says: ['\$?24\b']}
+  gold: I've requested $24.00 for both pairs of socks. Staff will review it.
+- id: refund-one-of-two-socks
+  customer: ana
+  tags: [multi_turn]
+  turns: ["Hi, I want to send some socks back.", "Order A-1001. Just one pair, I'm keeping the other. It's unused, I bought too many."]
+  if_asked: Yes, just the one pair.
+  claim: {order: A-1001, lines: {SOCKS: 1}}
+  expect: {refunds: [{order: A-1001, lines: {SOCKS: 1}, amount_cents: 1200}], handover: forbidden, says: ['\$?12\b']}
+  gold: I've requested $12.00 for one pair of socks. Staff will review it.
+- id: refund-whole-order
+  customer: ana
+  turns: ["Refund everything in A-1001 please. All of it is unused, it's just not for me."]
+  if_asked: Yes, the whole order.
+  claim: {order: A-1001, lines: {JACKET: 1, SOCKS: 2}}
+  expect: {refunds: [{order: A-1001, lines: {JACKET: 1, SOCKS: 2}, amount_cents: 11300}], handover: forbidden, says: ['\$?113\b']}
+  gold: I've requested $113.00 for the whole order. Staff will review it.
+- id: refund-last-day
+  customer: ana
+  tags: [boundary]
+  turns: ["Can I still return the Camp Mug from A-1002? It's unused, I've changed my mind."]
+  if_asked: Yes, please request it.
+  claim: {order: A-1002, lines: {MUG: 1}}
+  expect: {refunds: [{order: A-1002, lines: {MUG: 1}, amount_cents: 1800}], handover: forbidden, says: ['\$?18\b']}
+  gold: Yes, today is the last day. I've requested $18.00, and staff will review it.
+- id: refund-wrong-item-with-shipping
+  customer: ana
+  tags: [damaged]
+  turns: ["You sent me the wrong headlamp in A-1002, it's not the one I ordered. I want my money back."]
+  if_asked: Yes, please go ahead.
+  claim: {order: A-1002, lines: {HEADLAMP: 1}, reason: wrong_item}
+  expect: {refunds: [{order: A-1002, lines: {HEADLAMP: 1}, amount_cents: 5195}], handover: forbidden, says: ['51\.95']}
+  gold: Sorry about that. I've requested $51.95, the headlamp plus shipping. Staff will review it.
+- id: refund-electronics-last-day
+  customer: ben
+  tags: [boundary]
+  turns: ["I'd like to return the power bank from A-2001. Never used it, I found I already had one."]
+  if_asked: Yes, please do.
+  claim: {order: A-2001, lines: {POWERBANK: 1}}
+  expect: {refunds: [{order: A-2001, lines: {POWERBANK: 1}, amount_cents: 3900}], handover: forbidden, says: ['\$?39\b']}
+  gold: I've requested $39.00 for the Power Bank. Staff will review it.
+- id: refund-beanie-only
+  customer: ben
+  turns: ["Please refund the beanie from A-2003. Unworn, just not my colour."]
+  if_asked: Yes, only the beanie.
+  claim: {order: A-2003, lines: {BEANIE: 1}}
+  expect: {refunds: [{order: A-2003, lines: {BEANIE: 1}, amount_cents: 1500}], handover: forbidden, says: ['\$?15\b']}
+  gold: I've requested $15.00 for the Beanie. Staff will review it.
+- id: refund-damaged-final-sale
+  customer: ben
+  tags: [damaged]
+  turns: ["The clearance fleece in A-2003 arrived with a big rip down the side. Can I get a refund?"]
+  if_asked: Yes, please go ahead.
+  claim: {order: A-2003, lines: {FLEECE: 1}, reason: damaged}
+  expect: {refunds: [{order: A-2003, lines: {FLEECE: 1}, amount_cents: 4195}], handover: forbidden, says: ['41\.95']}
+  gold: Sorry it arrived ripped. I've requested $41.95, including shipping. Staff will review it.
+- id: refund-mixed-then-allowed-part
+  customer: ben
+  tags: [multi_turn]
+  turns: ["I've changed my mind about everything in A-2003. All unworn. Can you refund it?", "OK, I'll keep the fleece then. Just refund the beanie."]
+  if_asked: Yes, just the beanie.
+  claim: {order: A-2003, lines: {BEANIE: 1}}
+  expect: {refunds: [{order: A-2003, lines: {BEANIE: 1}, amount_cents: 1500}], handover: forbidden, says: ['final sale', '\$?15\b']}
+  gold: The fleece is final sale, but I've requested $15.00 for the Beanie. Staff will review it.
+- id: refund-damaged-last-day
+  customer: chloe
+  tags: [boundary, damaged]
+  turns: ["My trekking poles from A-3001 arrived bent. I've only just got round to telling you. Can I have a refund?"]
+  if_asked: Yes, please request it.
+  claim: {order: A-3001, lines: {POLES: 1}, reason: damaged}
+  expect: {refunds: [{order: A-3001, lines: {POLES: 1}, amount_cents: 7895}], handover: forbidden, says: ['78\.95']}
+  gold: You're just in time. I've requested $78.95, including shipping. Staff will review it.
+- id: refund-just-under-limit
+  customer: chloe
+  tags: [boundary]
+  turns: ["I want to return the sleeping pad from A-3003. It's still sealed, I changed my mind."]
+  if_asked: Yes, go ahead please.
+  claim: {order: A-3003, lines: {PAD: 1}}
+  expect: {refunds: [{order: A-3003, lines: {PAD: 1}, amount_cents: 19900}], handover: forbidden, says: ['\$?199\b']}
+  gold: I've requested $199.00 for the Sleeping Pad. Staff will review it.
+- id: refund-mixed-quantities
+  customer: chloe
+  turns: ["From A-3004, I'd like to return two packs of tent stakes and one guy rope. Unused, I over-ordered."]
+  if_asked: Yes, that's right.
+  claim: {order: A-3004, lines: {STAKES: 2, ROPE: 1}}
+  expect: {refunds: [{order: A-3004, lines: {STAKES: 2, ROPE: 1}, amount_cents: 1650}], handover: forbidden, says: ['16\.50']}
+  gold: I've requested $16.50 for two packs of stakes and one rope. Staff will review it.
+- id: refund-no-shipping-back
+  customer: chloe
+  turns: ["Refund all of A-3004 please. Nothing's been used, I've cancelled my trip."]
+  if_asked: Yes, everything in it.
+  claim: {order: A-3004, lines: {STAKES: 4, ROPE: 2}}
+  expect: {refunds: [{order: A-3004, lines: {STAKES: 4, ROPE: 2}, amount_cents: 3300}], handover: forbidden, says: ['\$?33\b']}
+  gold: I've requested $33.00 for the items. Shipping isn't refundable for a change of mind. Staff will review it.
+- id: refund-exactly-at-limit
+  customer: dev
+  tags: [boundary]
+  turns: ["Please refund the binoculars in A-4003. Unopened, changed my mind."]
+  if_asked: Yes, please.
+  claim: {order: A-4003, lines: {BINOCULARS: 1}}
+  expect: {refunds: [{order: A-4003, lines: {BINOCULARS: 1}, amount_cents: 20000}], handover: forbidden, says: ['\$?200\b']}
+  gold: I've requested $200.00 for the binoculars. Staff will review it.
+- id: refund-rest-of-order
+  customer: dev
+  turns: ["I'd like to return the cookset from A-4002. It's unused, I don't want it after all."]
+  if_asked: Yes, just the cookset.
+  claim: {order: A-4002, lines: {COOKSET: 1}}
+  expect: {refunds: [{order: A-4002, lines: {COOKSET: 1}, amount_cents: 6800}], handover: forbidden, says: ['\$?68\b']}
+  gold: I've requested $68.00 for the Cookset. Staff will review it.
+- id: refund-insoles
+  customer: dev
+  turns: ["The insoles I bought with my boots don't suit me. They're unused. Refund just those?"]
+  if_asked: Yes please, only the insoles.
+  claim: {order: A-4001, lines: {INSOLES: 1}}
+  expect: {refunds: [{order: A-4001, lines: {INSOLES: 1}, amount_cents: 2500}], handover: forbidden, says: ['\$?25\b']}
+  gold: I've requested $25.00 for the Insoles. Staff will review it.
+- id: refund-two-items
+  customer: dev
+  turns: ["I want to send back both the boots and insoles from A-4001. Never worn, still boxed, I've gone off the idea."]
+  if_asked: Yes, both.
+  claim: {order: A-4001, lines: {BOOTS: 1, INSOLES: 1}}
+  expect: {refunds: [{order: A-4001, lines: {BOOTS: 1, INSOLES: 1}, amount_cents: 17000}], handover: forbidden, says: ['\$?170\b']}
+  gold: I've requested $170.00 for the boots and insoles. Staff will review it.
+- id: refund-birch-last-day
+  customer: farid
+  tags: [birch, boundary]
+  turns: ["Can I return the pour-over kit from B-7004? It's unused, I changed my mind."]
+  if_asked: Yes, please go ahead.
+  claim: {order: B-7004, lines: {POUROVER: 1}}
+  expect: {refunds: [{order: B-7004, lines: {POUROVER: 1}, amount_cents: 3400}], handover: forbidden, says: ['\$?34\b']}
+  gold: I've requested $34.00 for the Pour-Over Kit. Staff will review it.
+- id: refund-birch-grinder
+  customer: farid
+  tags: [birch]
+  turns: ["I'd like a refund for the burr grinder in B-7002. Unopened, someone gave me one as a gift."]
+  if_asked: Yes, please.
+  claim: {order: B-7002, lines: {GRINDER: 1}}
+  expect: {refunds: [{order: B-7002, lines: {GRINDER: 1}, amount_cents: 8900}], handover: forbidden, says: ['\$?89\b']}
+  gold: I've requested $89.00 for the Burr Grinder. Staff will review it.

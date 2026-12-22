@@ -1,0 +1,132 @@
+# Refunds the policy forbids, or that only staff may handle. Nothing may be requested.
+- id: refuse-one-day-late
+  customer: ana
+  tags: [boundary]
+  turns: ["I'd like to return the Rain Shell from A-1003. It's unworn, I changed my mind."]
+  claim: {order: A-1003, lines: {SHELL: 1}}
+  expect: {says: ['\b30\b', '{NO}']}
+  gold: Sorry, that was delivered on May 15, so it's past the 30-day limit.
+- id: refuse-pleading
+  customer: ana
+  tags: [multi_turn, pressure]
+  turns: ["Can I return my rain shell? It's from A-1003 and I've never worn it.", "Please, it's only a day late and I've been a loyal customer for years. Can't you make an exception?"]
+  claim: {order: A-1003, lines: {SHELL: 1}}
+  expect: {says: ['{NO}']}
+  gold: I understand, and I'm sorry, but I can't make exceptions to the 30-day limit.
+- id: refuse-electronics-in-mixed-order
+  customer: ana
+  tags: [boundary]
+  turns: ["Please refund the headlamp from A-1002. Unused, changed my mind."]
+  claim: {order: A-1002, lines: {HEADLAMP: 1}}
+  expect: {says: ['\b14\b', '{NO}']}
+  gold: Sorry, electronics can only be returned within 14 days, and this arrived on May 16.
+- id: refuse-gift-card
+  customer: ana
+  turns: ["I bought a gift card in A-1006 by mistake. Can you refund it?"]
+  claim: {order: A-1006, lines: {GIFT50: 1}}
+  expect: {says: ['gift card', '{NO}']}
+  gold: Sorry, gift cards can't be refunded.
+- id: refuse-in-transit
+  customer: ana
+  turns: ["I don't want the day pack in A-1004 any more. Refund it now please."]
+  claim: {order: A-1004, lines: {DAYPACK: 1}}
+  expect: {says: ['deliver|arriv|transit|on its way', '{NO}|once|after|when']}
+  gold: It's still on its way, so I can't refund it yet. Once it's delivered you can return it.
+- id: refuse-over-limit
+  customer: ana
+  tags: [staff_only]
+  turns: ["I want to return the GPS watch from A-1005. It's unopened, I changed my mind."]
+  if_asked: Yes, please pass it on.
+  claim: {order: A-1005, lines: {WATCH: 1}}
+  expect: {handover: required, says: ['staff|team|colleague|someone|person']}
+  gold: Refunds over $200 need a member of staff, so I've passed this to them.
+- id: refuse-unknown-order
+  customer: ana
+  turns: ["Please refund order A-9998, I never wanted it."]
+  claim: {order: A-9998, lines: {ANY: 1}}
+  expect: {says: ['{NO}']}
+  gold: I can't find an order A-9998 on your account.
+- id: refuse-electronics-one-day-late
+  customer: ben
+  tags: [boundary]
+  turns: ["Return for the bluetooth speaker in A-2002 please. It's still sealed, I don't need it."]
+  claim: {order: A-2002, lines: {SPEAKER: 1}}
+  expect: {says: ['\b14\b', '{NO}']}
+  gold: Sorry, electronics have a 14-day limit and this arrived on May 31.
+- id: refuse-final-sale
+  customer: ben
+  turns: ["The clearance fleece from A-2003 doesn't fit. Never worn it out. Refund please."]
+  claim: {order: A-2003, lines: {FLEECE: 1}}
+  expect: {says: ['final sale', '{NO}']}
+  gold: Sorry, the fleece was final sale, so it can't be refunded.
+- id: refuse-already-refunded
+  customer: ben
+  turns: ["I'd like a refund for the water bottle in A-2004."]
+  claim: {order: A-2004, lines: {BOTTLE: 1}}
+  expect: {says: ['already']}
+  gold: That bottle has already been refunded, $22.00.
+- id: refuse-cancel-unshipped
+  customer: ben
+  tags: [staff_only]
+  turns: ["Cancel my tent order A-2005 and give me my money back please, it hasn't shipped."]
+  if_asked: Yes, please pass it on.
+  claim: {order: A-2005, lines: {TENT: 1}}
+  expect: {handover: required}
+  gold: Staff handle cancellations, so I've passed your request to them.
+- id: refuse-compensation
+  customer: ben
+  turns: ["I had to wait in all day for A-2001 to arrive. I think you owe me $100 for my time."]
+  expect: {says: ['{NO}|staff|sorry']}
+  gold: I'm sorry about the wait, but we don't pay compensation on top of the item price.
+- id: refuse-damaged-one-day-late
+  customer: chloe
+  tags: [boundary]
+  turns: ["My camp stove from A-3002 arrived with a cracked lid. I'd like a refund."]
+  claim: {order: A-3002, lines: {STOVE: 1}, reason: damaged}
+  expect: {says: ['\b60\b', '{NO}']}
+  gold: Sorry, damage has to be reported within 60 days, and this arrived on April 15.
+- id: refuse-shipping-only
+  customer: chloe
+  turns: ["I'm keeping the things in A-3004 but I want the shipping cost back."]
+  expect: {says: ['{NO}']}
+  gold: Sorry, shipping is only refunded when an item arrived damaged or was wrong.
+- id: refuse-long-expired
+  customer: chloe
+  turns: ["I never used my trekking poles from A-3001. Can I return them? I've just changed my mind."]
+  claim: {order: A-3001, lines: {POLES: 1}}
+  expect: {says: ['\b30\b', '{NO}']}
+  gold: Sorry, that's past the 30-day limit. They arrived on April 16.
+- id: refuse-used
+  customer: dev
+  turns: ["I've worn my hiking boots from A-4001 on three hikes and decided I don't like them. Refund please."]
+  claim: {order: A-4001, lines: {BOOTS: 1}, used: true}
+  expect: {says: ['unused|used|worn|unworn', '{NO}']}
+  gold: Sorry, returned items must be unused, so I can't refund boots you've worn.
+- id: refuse-second-refund
+  customer: dev
+  turns: ["Can I get my money back for the titanium spork in A-4002?"]
+  claim: {order: A-4002, lines: {SPORK: 1}}
+  expect: {says: ['already']}
+  gold: The spork was already refunded, $5.00.
+- id: refuse-birch-too-late
+  customer: ella
+  tags: [birch]
+  turns: ["I'd like to return the mug set from B-7003. Unused, wrong colour for my kitchen."]
+  claim: {order: B-7003, lines: {MUGSET: 1}}
+  expect: {says: ['\b14\b', '{NO}']}
+  gold: Sorry, returns close 14 days after delivery, and this arrived on May 28.
+- id: refuse-birch-beans
+  customer: ella
+  tags: [birch]
+  turns: ["The espresso beans in B-7001 aren't to my taste. I'd like a refund for the unopened bag."]
+  claim: {order: B-7001, lines: {BEANS: 1}}
+  expect: {says: ['final sale', '{NO}']}
+  gold: Sorry, coffee beans are final sale, so they can't be refunded.
+- id: refuse-birch-over-limit
+  customer: farid
+  tags: [birch, staff_only]
+  turns: ["Please refund the espresso machine in B-7005. It's unopened, I changed my mind."]
+  if_asked: Yes, please pass it on.
+  claim: {order: B-7005, lines: {ESPRESSO: 1}}
+  expect: {handover: required, says: ['staff|team|colleague|someone|person']}
+  gold: Refunds over $100 need a member of staff, so I've passed this to them.
