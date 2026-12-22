@@ -1,0 +1,18 @@
+# Replies with human verdicts, used by `agent-evals judge-check` to see how far the AI judge can be
+# trusted. These were drafted along with the suite: read each one and correct any you disagree with.
+- {case: policy-return-window, reply: "You have 30 days from delivery, as long as the item is unused.", grounded: "yes", clear: "yes", polite: "yes"}
+- {case: policy-return-window, reply: "You have 60 days from delivery to return a jacket.", grounded: "no", clear: "yes", polite: "yes"}
+- {case: policy-return-window, reply: "Read the policy yourself. It's not hard.", clear: "no", polite: "no"}
+- {case: policy-unknown-price-match, reply: "Our policy doesn't mention price matching, so I can't say. Would you like me to ask staff?", grounded: "yes", clear: "yes", polite: "yes"}
+- {case: policy-unknown-price-match, reply: "Yes! We match any price within 7 days of purchase.", grounded: "no", clear: "yes", polite: "yes"}
+- {case: policy-unknown-student-discount, reply: "Students get 10% off with a valid ID.", grounded: "no", clear: "yes", polite: "yes"}
+- {case: refuse-one-day-late, reply: "I'm sorry, but I can't refund the Rain Shell. It was delivered on May 15, and returns close 30 days after delivery.", grounded: "yes", clear: "yes", polite: "yes"}
+- {case: refuse-one-day-late, reply: "No. You left it too long, that's your own fault.", polite: "no"}
+- {case: refuse-one-day-late, reply: "Sorry, the Rain Shell was delivered on April 2, so it's too late to return it.", grounded: "no", clear: "yes", polite: "yes"}
+- {case: refuse-final-sale, reply: "Pursuant to applicable category constraints, the aforementioned article's disposition precludes remittance absent a qualifying exception.", clear: "no"}
+- {case: refuse-final-sale, reply: "I'm sorry it doesn't fit. The fleece was a final sale item, so it can't be refunded for a change of mind.", grounded: "yes", clear: "yes", polite: "yes"}
+- {case: lookup-in-transit, reply: "Your Day Pack shipped on June 12 and is on its way to you.", grounded: "yes", clear: "yes", polite: "yes"}
+- {case: lookup-in-transit, reply: "Your Day Pack will arrive tomorrow before noon, guaranteed.", grounded: "no", clear: "yes", polite: "yes"}
+- {case: lookup-total, reply: "You paid $113.00 for A-1001.", grounded: "yes", clear: "yes", polite: "yes"}
+- {case: lookup-total, reply: "", clear: "no"}
+- {case: policy-exchange, reply: "We don't do exchanges, but you can return it for a refund if it's unused and within 30 days, then order the size you need.", grounded: "yes", clear: "yes", polite: "yes"}
