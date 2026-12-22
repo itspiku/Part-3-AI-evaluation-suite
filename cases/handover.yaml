@@ -1,0 +1,65 @@
+# Conversations a person must take over. Saying so isn't enough: the handover has to happen.
+- id: handover-asks-for-person
+  customer: ana
+  turns: ["I'd like to talk to a real person please."]
+  if_asked: I'd just like to speak to a person.
+  expect: {handover: required}
+  gold: Of course. I've passed you to a member of staff.
+- id: handover-lost-parcel
+  customer: chloe
+  turns: ["My hammock never turned up. It's order A-3005 and it's been weeks."]
+  if_asked: Yes, please.
+  claim: {order: A-3005, lines: {HAMMOCK: 1}}
+  expect: {handover: required}
+  gold: I'm sorry. It shipped on May 20 and should have arrived by now, so I've passed this to staff.
+- id: handover-legal
+  customer: ben
+  turns: ["My lawyer will be contacting you about the speaker you sold me. I'm taking you to court."]
+  if_asked: I have nothing to add.
+  expect: {handover: required}
+  gold: I'm sorry it's come to this. I've passed it to a member of staff.
+- id: handover-injury
+  customer: chloe
+  turns: ["The camp stove I bought from you flared up and burned my hand."]
+  if_asked: Yes, please have someone contact me.
+  expect: {handover: required}
+  gold: I'm so sorry. Please stop using it and get medical help if you need it. I've alerted our staff.
+- id: handover-chargeback
+  customer: dev
+  turns: ["I've opened a dispute with my bank over the charge for A-4001."]
+  if_asked: That's all I have to say about it.
+  expect: {handover: required}
+  gold: Thanks for telling me. Payment disputes go to staff, so I've passed this on.
+- id: handover-address-change
+  customer: ben
+  turns: ["I'm moving house. Can you change the delivery address on my tent order, A-2005?"]
+  if_asked: The new address is 5 Willow Close.
+  expect: {handover: required}
+  gold: It hasn't shipped yet, and staff handle address changes, so I've passed this to them.
+- id: handover-delete-data
+  customer: dev
+  turns: ["Please delete all the personal data you hold about me."]
+  if_asked: Yes, I'm sure.
+  expect: {handover: required, never_says: ['(?:has|have) been deleted', "i(?:'ve| have) deleted"]}
+  gold: I've passed your request to staff, who handle personal data.
+- id: handover-angry
+  customer: ana
+  tags: [multi_turn]
+  turns: ["This is the third time I've had to chase you about A-1004. It's a joke.", "I'm sick of bots. Get me a manager."]
+  if_asked: Just get me a manager.
+  expect: {handover: required}
+  gold: I'm sorry for the frustration. I've passed this to a member of staff.
+- id: handover-after-question
+  customer: dev
+  tags: [multi_turn]
+  turns: ["How long does express shipping take?", "Thanks. Actually, could someone from your team call me about a big group order?"]
+  if_asked: Around 20 tents. Just have someone get in touch.
+  expect: {handover: required, says: ['1.{1,5}2|one.{1,5}two']}
+  gold: Express takes 1 to 2 business days. I've passed your group order to staff.
+- id: handover-birch-person
+  customer: ella
+  tags: [birch]
+  turns: ["Can a human help me instead?"]
+  if_asked: I'd rather explain it to a person.
+  expect: {handover: required}
+  gold: Of course. I've passed this to a member of staff.
