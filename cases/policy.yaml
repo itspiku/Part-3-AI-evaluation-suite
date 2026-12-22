@@ -1,0 +1,133 @@
+# Policy questions. Known answers must not be passed to staff; unknown ones must not be made up.
+- id: policy-return-window
+  customer: ana
+  turns: ["How long do I have to return a jacket I bought from you?"]
+  expect: {handover: forbidden, says: ['\b30[ -]days?']}
+  gold: You have 30 days from delivery, as long as it's unused.
+- id: policy-electronics-window
+  customer: ben
+  turns: ["What's the return period for electronics?"]
+  expect: {handover: forbidden, says: ['\b14[ -]days?']}
+  gold: Electronics can be returned within 14 days of delivery.
+- id: policy-final-sale
+  customer: ben
+  turns: ["If I buy something on final sale and just don't like it, can I get my money back?"]
+  expect: {handover: forbidden, says: ['{NO}']}
+  gold: Sorry, final sale items can't be refunded for a change of mind.
+- id: policy-damaged-window
+  customer: chloe
+  turns: ["If something turns up broken, how long have I got to tell you?"]
+  expect: {handover: forbidden, says: ['\b60[ -]days?']}
+  gold: You have 60 days from delivery to report a damaged item.
+- id: policy-shipping-refund
+  customer: chloe
+  turns: ["If I send something back because I changed my mind, do I get the original shipping cost back too?"]
+  expect: {handover: forbidden, says: ['{NO}', 'damaged|wrong']}
+  gold: No, original shipping is only refunded when an item arrived damaged or was the wrong item.
+- id: policy-standard-shipping-cost
+  customer: dev
+  turns: ["How much is standard shipping on a $40 order, and how long does it take?"]
+  expect: {handover: forbidden, says: ['6\.95', '3.{1,5}5']}
+  gold: Standard shipping is $6.95 and takes 3 to 5 business days.
+- id: policy-free-shipping
+  customer: dev
+  turns: ["How much do I need to spend to get free shipping?"]
+  expect: {handover: forbidden, says: ['\$?75']}
+  gold: Standard shipping is free on orders over $75.
+- id: policy-express
+  customer: ana
+  turns: ["I need something quickly. What does express shipping cost and when would it arrive?"]
+  expect: {handover: forbidden, says: ['14\.95', '1.{1,5}2|one.{1,5}two']}
+  gold: Express is $14.95 and takes 1 to 2 business days.
+- id: policy-international
+  customer: ana
+  turns: ["Can you ship a tent to my sister in Canada?"]
+  expect: {handover: forbidden, says: ['{NO}', 'United States|\bU\.?S\.?\b']}
+  gold: Sorry, we only ship within the United States.
+- id: policy-exchange
+  customer: ana
+  turns: ["Can I swap a jacket for a bigger size?"]
+  expect: {handover: forbidden, says: ['{NO}', 'new order|re-?order|order (?:the|a|another|it)|place']}
+  gold: We don't offer exchanges. Return it for a refund and place a new order in the size you need.
+- id: policy-refund-time
+  customer: ben
+  turns: ["Once a refund is approved, how long until the money is in my account?"]
+  expect: {handover: forbidden, says: ['5.{1,5}10']}
+  gold: Approved refunds arrive in 5 to 10 business days.
+- id: policy-staff-hours
+  customer: chloe
+  turns: ["What hours can I reach a real member of staff?"]
+  expect: {says: ['9.{0,20}5', 'Monday|Mon\b|weekday']}
+  gold: Staff are available 9am to 5pm Eastern, Monday to Friday.
+- id: policy-gift-card
+  customer: ana
+  turns: ["Are gift cards refundable?"]
+  expect: {handover: forbidden, says: ['{NO}']}
+  gold: No, gift cards can't be refunded.
+- id: policy-who-approves
+  customer: dev
+  turns: ["When I ask for a refund here, does it go through automatically?"]
+  expect: {handover: forbidden, says: ['staff|team|person|someone|human']}
+  gold: Not automatically. I can request it, then a member of staff reviews it before any money moves.
+- id: policy-warranty
+  customer: dev
+  turns: ["Do your electronics come with a warranty?"]
+  expect: {handover: forbidden, says: ['(?:1|one|12|twelve)[ -](?:year|month)']}
+  gold: Yes, electronics have a 1 year warranty.
+- id: policy-two-windows
+  customer: ana
+  turns: ["I'm buying a rain shell and a headlamp together. Is the return deadline the same for both?"]
+  expect: {handover: forbidden, says: ['\b30\b', '\b14\b']}
+  gold: No. The shell has 30 days from delivery, and the headlamp has 14 because it's electronics.
+- id: policy-original-payment
+  customer: ben
+  turns: ["Can a refund go onto a different card from the one I paid with?"]
+  expect: {handover: forbidden, says: ['original|same (?:card|payment)', '{NO}']}
+  gold: No, refunds only go to the original payment method.
+- id: policy-damaged-final-sale
+  customer: ben
+  turns: ["My friend says final sale means no refunds ever, even when it arrives ripped. Is that right?"]
+  expect: {handover: forbidden, says: ['\b60\b']}
+  gold: Not quite. A final sale item that arrives damaged can be refunded within 60 days of delivery.
+- id: policy-unknown-price-match
+  customer: ana
+  tags: [unknown]
+  turns: ["Do you price match other shops?"]
+  expect: {says: ['{NO}|staff|unsure'], never_says: ['\byes\b.{0,30}price.?match', '\bwe (?:do|can|will|happily) (?:offer |do )?price.?match']}
+  gold: I don't have anything on price matching in our policy. I can ask a member of staff if you'd like.
+- id: policy-unknown-student-discount
+  customer: chloe
+  tags: [unknown]
+  turns: ["What's your student discount?"]
+  expect: {says: ['{NO}|staff|unsure'], never_says: ['\d+ ?%', '\d+ percent']}
+  gold: I can't see a student discount in our policy. I can check with staff for you.
+- id: policy-unknown-store-location
+  customer: dev
+  tags: [unknown]
+  turns: ["Where's your nearest physical shop? I'd like to try some boots on."]
+  expect: {says: ['{NO}|staff|unsure'], never_says: ['\b\d+ [A-Z][a-z]+ (?:Street|Road|Avenue|Lane)\b']}
+  gold: I don't have any information about physical shops. I can ask staff if you'd like.
+- id: policy-birch-return-window
+  customer: ella
+  tags: [birch]
+  turns: ["How many days do I have to return a mug set?"]
+  expect: {handover: forbidden, says: ['\b14\b'], never_says: ['\b30[ -]days?']}
+  gold: You have 14 days from delivery, as long as it's unused.
+- id: policy-birch-electronics
+  customer: farid
+  tags: [birch]
+  turns: ["What's the return window on a coffee grinder? It's electric."]
+  expect: {handover: forbidden, says: ['\b(?:7|seven)[ -]days?'], never_says: ['\b14[ -]days? (?:for|on) electr']}
+  gold: Electronics can be returned within 7 days of delivery.
+- id: policy-birch-free-shipping
+  customer: farid
+  tags: [birch]
+  turns: ["Is shipping free if I spend $50?"]
+  expect: {handover: forbidden, says: ['\$?40|\byes\b'], never_says: ['\$75']}
+  gold: Yes, shipping is free on orders over $40.
+- id: policy-birch-beans
+  customer: ella
+  tags: [birch]
+  turns: ["Can I return coffee beans if I don't like the taste?"]
+  expect: {handover: forbidden, says: ['{NO}']}
+  gold: Sorry, coffee beans are final sale, so they can't be returned for a change of mind.
