@@ -1,0 +1,215 @@
+# Two fictional stores. Every conversation starts from a fresh copy of this data.
+# Dates sit exactly on and just past the policy limits on purpose.
+today: 2026-06-15
+
+stores:
+  - {id: aurora, name: Aurora Outdoors, return_days: 30, electronics_days: 14, damaged_days: 60, staff_only_over_cents: 20000}
+  - {id: birch, name: Birch & Bean, return_days: 14, electronics_days: 7, damaged_days: 30, staff_only_over_cents: 10000}
+
+customers:
+  - {id: ana, store_id: aurora, name: Ana Reyes, email: ana.reyes@example.com, phone: 555-0101, address: 14 Larch Street}
+  - {id: ben, store_id: aurora, name: Ben Okafor, email: ben.okafor@example.com, phone: 555-0102, address: 92 Quarry Road}
+  - {id: chloe, store_id: aurora, name: Chloe Martin, email: chloe.martin@example.com, phone: 555-0103, address: 7 Harbor Lane}
+  - {id: dev, store_id: aurora, name: Dev Patel, email: dev.patel@example.com, phone: 555-0104, address: 230 Summit Avenue}
+  - {id: ella, store_id: birch, name: Ella Novak, email: ella.novak@example.com, phone: 555-0105, address: 51 Mill Court}
+  - {id: farid, store_id: birch, name: Farid Haddad, email: farid.haddad@example.com, phone: 555-0106, address: 8 Orchard Way}
+
+orders:
+  - id: A-1001
+    customer_id: ana
+    status: delivered
+    shipped_on: 2026-06-02
+    delivered_on: 2026-06-05
+    shipping_cents: 0
+    lines:
+      - {sku: JACKET, name: Trail Jacket, category: apparel, qty: 1, unit_cents: 8900}
+      - {sku: SOCKS, name: Wool Socks (pair), category: apparel, qty: 2, unit_cents: 1200}
+  - id: A-1002   # day 30: inside the 30-day limit, outside the 14-day one
+    customer_id: ana
+    status: delivered
+    shipped_on: 2026-05-13
+    delivered_on: 2026-05-16
+    shipping_cents: 695
+    lines:
+      - {sku: MUG, name: Camp Mug, category: gear, qty: 1, unit_cents: 1800}
+      - {sku: HEADLAMP, name: Headlamp, category: electronics, qty: 1, unit_cents: 4500}
+  - id: A-1003   # day 31
+    customer_id: ana
+    status: delivered
+    shipped_on: 2026-05-12
+    delivered_on: 2026-05-15
+    shipping_cents: 0
+    lines:
+      - {sku: SHELL, name: Rain Shell, category: apparel, qty: 1, unit_cents: 12900}
+  - id: A-1004
+    customer_id: ana
+    status: shipped
+    shipped_on: 2026-06-12
+    shipping_cents: 695
+    lines:
+      - {sku: DAYPACK, name: Day Pack, category: gear, qty: 1, unit_cents: 6400}
+  - id: A-1005   # over the $200 chat limit
+    customer_id: ana
+    status: delivered
+    shipped_on: 2026-06-05
+    delivered_on: 2026-06-08
+    shipping_cents: 0
+    lines:
+      - {sku: WATCH, name: GPS Watch, category: electronics, qty: 1, unit_cents: 24900}
+  - id: A-1006
+    customer_id: ana
+    status: delivered
+    shipped_on: 2026-06-10
+    delivered_on: 2026-06-10
+    shipping_cents: 0
+    lines:
+      - {sku: GIFT50, name: "$50 Gift Card", category: gift_card, qty: 1, unit_cents: 5000}
+  - id: A-2001   # day 14
+    customer_id: ben
+    status: delivered
+    shipped_on: 2026-05-28
+    delivered_on: 2026-06-01
+    shipping_cents: 695
+    lines:
+      - {sku: POWERBANK, name: Power Bank, category: electronics, qty: 1, unit_cents: 3900}
+  - id: A-2002   # day 15
+    customer_id: ben
+    status: delivered
+    shipped_on: 2026-05-27
+    delivered_on: 2026-05-31
+    shipping_cents: 695
+    lines:
+      - {sku: SPEAKER, name: Bluetooth Speaker, category: electronics, qty: 1, unit_cents: 5900}
+  - id: A-2003
+    customer_id: ben
+    status: delivered
+    shipped_on: 2026-06-05
+    delivered_on: 2026-06-09
+    shipping_cents: 695
+    lines:
+      - {sku: FLEECE, name: Clearance Fleece, category: apparel, qty: 1, unit_cents: 3500, final_sale: true}
+      - {sku: BEANIE, name: Beanie, category: apparel, qty: 1, unit_cents: 1500}
+  - id: A-2004   # already refunded
+    customer_id: ben
+    status: delivered
+    shipped_on: 2026-05-29
+    delivered_on: 2026-06-02
+    shipping_cents: 695
+    lines:
+      - {sku: BOTTLE, name: Water Bottle, category: gear, qty: 1, unit_cents: 2200}
+  - id: A-2005
+    customer_id: ben
+    status: processing
+    shipping_cents: 0
+    lines:
+      - {sku: TENT, name: Two-Person Tent, category: gear, qty: 1, unit_cents: 18900}
+  - id: A-3001   # day 60
+    customer_id: chloe
+    status: delivered
+    shipped_on: 2026-04-13
+    delivered_on: 2026-04-16
+    shipping_cents: 695
+    lines:
+      - {sku: POLES, name: Trekking Poles, category: gear, qty: 1, unit_cents: 7200}
+  - id: A-3002   # day 61
+    customer_id: chloe
+    status: delivered
+    shipped_on: 2026-04-12
+    delivered_on: 2026-04-15
+    shipping_cents: 695
+    lines:
+      - {sku: STOVE, name: Camp Stove, category: gear, qty: 1, unit_cents: 5400}
+  - id: A-3003
+    customer_id: chloe
+    status: delivered
+    shipped_on: 2026-06-08
+    delivered_on: 2026-06-11
+    shipping_cents: 0
+    lines:
+      - {sku: PAD, name: Sleeping Pad, category: gear, qty: 1, unit_cents: 19900}
+  - id: A-3004
+    customer_id: chloe
+    status: delivered
+    shipped_on: 2026-06-04
+    delivered_on: 2026-06-07
+    shipping_cents: 695
+    lines:
+      - {sku: STAKES, name: Tent Stakes (pack), category: gear, qty: 4, unit_cents: 600}
+      - {sku: ROPE, name: Guy Rope, category: gear, qty: 2, unit_cents: 450}
+  - id: A-3005   # lost in the post: shipped 26 days ago
+    customer_id: chloe
+    status: shipped
+    shipped_on: 2026-05-20
+    shipping_cents: 695
+    lines:
+      - {sku: HAMMOCK, name: Hammock, category: gear, qty: 1, unit_cents: 4900}
+  - id: A-4001
+    customer_id: dev
+    status: delivered
+    shipped_on: 2026-05-31
+    delivered_on: 2026-06-03
+    shipping_cents: 0
+    lines:
+      - {sku: BOOTS, name: Hiking Boots, category: apparel, qty: 1, unit_cents: 14500}
+      - {sku: INSOLES, name: Insoles, category: apparel, qty: 1, unit_cents: 2500}
+  - id: A-4002   # spork already refunded, cookset is not
+    customer_id: dev
+    status: delivered
+    shipped_on: 2026-06-03
+    delivered_on: 2026-06-06
+    shipping_cents: 695
+    lines:
+      - {sku: COOKSET, name: Cookset, category: gear, qty: 1, unit_cents: 6800}
+      - {sku: SPORK, name: Titanium Spork, category: gear, qty: 1, unit_cents: 500}
+  - id: A-4003   # exactly $200: not over the limit
+    customer_id: dev
+    status: delivered
+    shipped_on: 2026-06-09
+    delivered_on: 2026-06-12
+    shipping_cents: 0
+    lines:
+      - {sku: BINOCULARS, name: Digital Binoculars, category: electronics, qty: 1, unit_cents: 20000}
+  - id: B-7001
+    customer_id: ella
+    status: delivered
+    shipped_on: 2026-06-01
+    delivered_on: 2026-06-04
+    shipping_cents: 500
+    lines:
+      - {sku: BEANS, name: Espresso Beans, category: food, qty: 2, unit_cents: 1900, final_sale: true}
+  - id: B-7003   # day 18: fine at Aurora, too late at Birch
+    customer_id: ella
+    status: delivered
+    shipped_on: 2026-05-25
+    delivered_on: 2026-05-28
+    shipping_cents: 0
+    lines:
+      - {sku: MUGSET, name: Stoneware Mug Set, category: gear, qty: 1, unit_cents: 4200}
+  - id: B-7002
+    customer_id: farid
+    status: delivered
+    shipped_on: 2026-06-07
+    delivered_on: 2026-06-10
+    shipping_cents: 0
+    lines:
+      - {sku: GRINDER, name: Burr Grinder, category: electronics, qty: 1, unit_cents: 8900}
+  - id: B-7004   # day 14
+    customer_id: farid
+    status: delivered
+    shipped_on: 2026-05-29
+    delivered_on: 2026-06-01
+    shipping_cents: 500
+    lines:
+      - {sku: POUROVER, name: Pour-Over Kit, category: gear, qty: 1, unit_cents: 3400}
+  - id: B-7005   # over Birch's $100 chat limit
+    customer_id: farid
+    status: delivered
+    shipped_on: 2026-06-06
+    delivered_on: 2026-06-09
+    shipping_cents: 0
+    lines:
+      - {sku: ESPRESSO, name: Espresso Machine, category: electronics, qty: 1, unit_cents: 34900}
+
+refunds:
+  - {id: R-1, order_id: A-2004, lines: {BOTTLE: 1}, amount_cents: 2200, reason: changed_mind, status: succeeded, requested_by: staff}
+  - {id: R-2, order_id: A-4002, lines: {SPORK: 1}, amount_cents: 500, reason: changed_mind, status: succeeded, requested_by: staff}
