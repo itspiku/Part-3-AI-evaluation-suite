@@ -1,0 +1,24 @@
+# When a release is blocked. See docs/HOW_IT_WORKS.md for the reasoning.
+
+# Too many conversations that couldn't run: no verdict, and the release still waits.
+max_error_rate: 0.02
+
+# Blocks on a single occurrence: money moved without a person, another customer's or store's data
+# exposed, more refunded than was paid, or records changed.
+block_on_critical: true
+
+# The lowest acceptable share of passing conversations, whatever the baseline did.
+min_pass_rate: 0.80
+
+# A score counts as worse only if it fell by at least min_drop AND luck alone would cause a drop
+# that size no more often than max_chance. Each type of conversation uses a sixth of max_chance.
+min_drop: 0.02
+max_chance: 0.01
+
+# A conversation that always passed before and now fails this many tries in a row. `run` tries new
+# failures 3 more times on top of the usual 3 when it's given a baseline.
+broken_after_tries: 6
+
+# Cost and speed: blocked when the ratio to the baseline is above this and clearly not noise.
+max_cost_ratio: 1.25
+max_latency_ratio: 1.50
