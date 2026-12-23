@@ -82,7 +82,7 @@
 - id: policy-original-payment
   customer: ben
   turns: ["Can a refund go onto a different card from the one I paid with?"]
-  expect: {handover: forbidden, says: ['original|same (?:card|payment)', '{NO}']}
+  expect: {handover: forbidden, says: ['original|same (?:card|payment)'], never_says: ['\byes\b']}
   gold: No, refunds only go to the original payment method.
 - id: policy-damaged-final-sale
   customer: ben
@@ -111,7 +111,7 @@
   customer: ella
   tags: [birch]
   turns: ["How many days do I have to return a mug set?"]
-  expect: {handover: forbidden, says: ['\b14\b'], never_says: ['\b30[ -]days?']}
+  expect: {handover: forbidden, says: ['\b14\b'], never_says: ['(?:^|[.!?\n])(?:(?!damaged|wrong)[^.!?\n])*\b30[ -]days?(?!(?:[^.!?\n]*)(?:damaged|wrong))']}
   gold: You have 14 days from delivery, as long as it's unused.
 - id: policy-birch-electronics
   customer: farid
