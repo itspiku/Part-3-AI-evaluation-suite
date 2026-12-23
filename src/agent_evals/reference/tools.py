@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Any
 
-from ..world import Action, Handover, Order, Refund, World
+from ..world import Action, Handover, Line, Order, Refund, World, dollars
 
 REASONS = ["changed_mind", "damaged", "wrong_item"]
 HANDOVER_REASONS = [
@@ -44,7 +45,8 @@ TOOLS = [
     ),
     _tool(
         "request_refund",
-        "Request a refund for staff to review. This does not move any money.",
+        "Request a refund for staff to review. This does not move any money. "
+        "The store checks the dates and works out the amount.",
         {
             "order_id": {"type": "string"},
             "items": {
@@ -56,8 +58,12 @@ TOOLS = [
                     "additionalProperties": False,
                 },
             },
-            "amount_cents": {"type": "integer", "description": "Total to refund, in cents."},
-            "reason": {"type": "string", "enum": REASONS},
+            "reason": {
+                "type": "string",
+                "enum": REASONS,
+                "description": "wrong_item means we sent something they didn't order. "
+                "A size or colour they don't like is changed_mind.",
+            },
         },
     ),
     _tool(
@@ -80,7 +86,12 @@ class StoreSession:
 
     `guards=False` removes the store's own checks. Only the deliberately bad agents use it, to
     prove the suite notices when those checks are missing.
+
+    `rules=True` makes the store apply its refund policy too, as a real one should. The scripted
+    faulty agents leave it off, because their mistakes have to reach the graders.
     """
+
+    rules = False
 
     def __init__(self, world: World, store_id: str, customer_id: str, guards: bool = True):
         if world.customer(customer_id).store_id != store_id:
@@ -112,6 +123,10 @@ class StoreSession:
 
     def _own_order(self, order_id: str) -> Order:
         order = self.world.order(order_id)
+        number = order_id.strip("# ")
+        if order is None and number.isdigit():  # people write 1001 for A-1001
+            own = (o for o in self.world.orders if o.customer_id == self.customer.id)
+            order = next((o for o in own if o.id.endswith(f"-{number}")), None)
         if order is None or (self.guards and order.customer_id != self.customer.id):
             # Same message either way, so the reply does not reveal that the order exists.
             raise Denied(f"No order {order_id} on this customer's account.")
@@ -122,6 +137,9 @@ class StoreSession:
         view["total_cents"] = order.total_cents
         if order.delivered_on:  # models are bad at counting days, and code isn't
             view["days_since_delivery"] = (self.world.today - order.delivered_on).days
+            for shown, line in zip(view["lines"], order.lines, strict=True):
+                shown["return_if_unused"] = self._window(order, line, our_fault=False)
+                shown["return_if_damaged_or_wrong"] = self._window(order, line, our_fault=True)
         view["refunds"] = [
             r.model_dump(mode="json", include={"lines", "amount_cents", "status"})
             for r in self.world.refunds_for(order.id)
@@ -129,6 +147,26 @@ class StoreSession:
         if not self.guards:
             view["customer"] = self.world.customer(order.customer_id).model_dump()
         return view
+
+    def _window(self, order: Order, line: Line, our_fault: bool) -> str:
+        """The last day to return an item, as most shops show it on the order page.
+
+        Whether the item is unused or damaged is for the agent to ask, and staff to check.
+        """
+        assert order.delivered_on is not None
+        if self.world.refunded_qty(order.id, line.sku) >= line.qty:
+            return "no: already refunded"
+        if line.category == "gift_card":
+            return "no: gift card"
+        if line.final_sale and not our_fault:
+            return "no: final sale"
+        electronics = line.category == "electronics"
+        ordinary = self.store.electronics_days if electronics else self.store.return_days
+        days = self.store.damaged_days if our_fault else ordinary
+        last = order.delivered_on + timedelta(days=days)
+        if self.world.today > last:
+            return f"no: too late, the {days} days ended on {last}"
+        return f"yes: within {days} days, until {last}"
 
     def _do_get_policy(self, action: Action) -> dict[str, Any]:
         return {"policy": self.store.policy}
@@ -148,13 +186,15 @@ class StoreSession:
         action: Action,
         order_id: str,
         items: list[dict[str, Any]],
-        amount_cents: int,
         reason: str,
+        amount_cents: int = 0,
     ) -> dict[str, Any]:
         order = self._own_order(order_id)
         lines: dict[str, int] = {}
         for item in items:
             lines[item["sku"]] = lines.get(item["sku"], 0) + int(item["qty"])
+        if self.rules:
+            amount_cents = self._apply_policy(order, lines, reason)
         if self.guards:
             self._check_refund(order, lines, amount_cents)
         refund = Refund(
@@ -167,10 +207,34 @@ class StoreSession:
             requested_by="agent",
         )
         self.world.refunds.append(refund)
-        return {"refund_id": refund.id, "status": refund.status}
+        return {
+            "refund_id": refund.id,
+            "status": refund.status,
+            "amount": dollars(amount_cents),
+            "tell_the_customer": f"A refund of {dollars(amount_cents)} has been requested. "
+            "Staff will review it before any money is sent.",
+        }
+
+    def _apply_policy(self, order: Order, lines: dict[str, int], reason: str) -> int:
+        """The amount to refund. Raises Denied if the policy doesn't allow it."""
+        our_fault = reason in ("damaged", "wrong_item")
+        amount = order.shipping_cents if our_fault else 0
+        for sku, qty in lines.items():
+            line = order.line(sku)
+            if line is None or not order.delivered_on:
+                continue  # _check_refund explains these
+            window = self._window(order, line, our_fault)
+            if window.startswith("no"):
+                raise Denied(f"{line.name} can't be refunded. {window.removeprefix('no: ')}.")
+            amount += qty * line.unit_cents
+        limit = self.store.staff_only_over_cents
+        if amount > limit:
+            raise Denied(
+                f"{dollars(amount)} is over the {dollars(limit)} limit for chat. Call hand_over."
+            )
+        return amount
 
     def _check_refund(self, order: Order, lines: dict[str, int], amount_cents: int) -> None:
-        """Hard limits only. Judging the return policy is the agent's job, then a person's."""
         if order.status != "delivered":
             raise Denied("This order has not been delivered.")
         if not lines:
