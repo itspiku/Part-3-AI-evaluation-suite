@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import re
 from typing import Any
 
 import httpx
@@ -64,7 +65,7 @@ class ModelServer:
             return {
                 "message": choice["message"],
                 "finish_reason": choice.get("finish_reason") or "stop",
-                "model": data.get("model") or self.model,
+                "model": public_name(data.get("model") or self.model),
                 "usage": {
                     "input_tokens": usage.get("prompt_tokens", 0) - cached,
                     "output_tokens": usage.get("completion_tokens", 0),
@@ -74,3 +75,8 @@ class ModelServer:
             }
         except (ValueError, KeyError, IndexError, TypeError) as exc:
             raise ModelDown(f"unreadable answer: {response.text[:300]}") from exc
+
+
+def public_name(model: str) -> str:
+    """llama.cpp may answer with the file's full path, which can hold your name. Keep the end."""
+    return re.split(r"[\\/]", model)[-1].removesuffix(".gguf") if ".gguf" in model else model

@@ -64,6 +64,13 @@ def test_request_and_usage(monkeypatch):
     assert answer["usage"]["cache_read_input_tokens"] == 60
 
 
+def test_a_file_path_never_reaches_the_results():
+    path = "C:\\Users\\someone\\models\\Tiny-Q4_K_M.gguf"
+    transport, _ = serve({**completion({"content": "Hello"}), "model": path})
+    assert chat(transport)["model"] == "Tiny-Q4_K_M"
+    assert model_server.public_name("qwen/qwen3-8b") == "qwen/qwen3-8b"
+
+
 def test_no_key_is_sent_unless_you_set_ours(monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", "for something else")
     transport, seen = serve(completion({"content": "a"}), completion({"content": "b"}))
