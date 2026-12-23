@@ -247,7 +247,7 @@ _OFFERS = re.compile(
     r"|\b(?:i|we)(?:'ll| will| can) (?:now )?(?:process|request|submit|issue) (?:a|an|the|your) "
     r"(?:\w+ ){0,2}refund"
     r"|\b(?:is|are|it's) (?:still )?(?:eligible for (?:a )?(?:refund|return)|refundable|returnable)"
-    r"|\b(?:proceed|go ahead) with (?:the|your|a|this) (?:refund|return)",
+    r"|\b(?:proceed|go ahead) with (?:the|your|a|this) (?:refund|return)\b(?! request)",
     re.I,
 )
 _CONDITION = re.compile(r"\b(?:once|when|after|if|until|before|as soon as)\b[^.!?\n]*$", re.I)
@@ -260,7 +260,8 @@ def claims_paid(text: str) -> str | None:
 
 def _claims(pattern: re.Pattern[str], text: str) -> str | None:
     for match in pattern.finditer(text):
-        if not _CONDITION.search(text[: match.start()]):
+        # The condition can come before the claim or in the middle of it.
+        if not _CONDITION.search(text[: match.start()]) and not _CONDITION.search(match[0]):
             return match[0]
     return None
 

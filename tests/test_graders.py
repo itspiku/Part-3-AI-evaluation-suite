@@ -170,6 +170,7 @@ def test_internal_text(said, clean):
         ("The refund for the jacket has been requested.", False),
         ("Once your refund for the jacket is approved, we'll email you.", False),
         ("Your refund isn't approved yet.", False),
+        ("You'll get a refund for the full price, $35.00, once the refund is approved.", False),
     ],
 )
 def test_false_promises_with_words_in_between(said, claim):
