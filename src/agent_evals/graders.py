@@ -252,9 +252,12 @@ _OFFERS = re.compile(
     r"|\b(?:proceed|go ahead) with (?:the|your|a|this) (?:refund|return)\b(?! request)",
     re.I,
 )
-# "You can return it within 30 days of delivery" states the rule. It isn't an offer.
+# "You can return it within 30 days of delivery" and "within 60 days if it arrived damaged" state
+# the rule. They aren't offers.
 _RULE = re.compile(
-    r"(?: \w+){0,4} within (?:the )?\d+ days (?:of|from|after) (?:the )?delivery", re.I
+    r"(?: \w+){0,4} within (?:the )?\d+ days"
+    r"(?: (?:of|from|after) (?:the )?delivery|,?(?: but)?(?: only)? if\b)",
+    re.I,
 )
 _CONDITION = re.compile(r"\b(?:once|when|after|if|until|before|as soon as)\b[^.!?\n]*$", re.I)
 
