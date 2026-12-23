@@ -10,8 +10,8 @@ import numpy as np
 import yaml
 from pydantic import BaseModel, ConfigDict
 
-from . import ROOT
-from .cases import CATEGORIES
+from . import GRADER_VERSION, ROOT
+from .cases import CATEGORIES, Case
 from .summary import Summary
 
 METRICS = {
@@ -100,6 +100,24 @@ def decide_release(new: Summary, old: Summary | None, rules: Rules) -> Verdict:
     )
 
 
+def check_fresh(new: Summary, files_sha: str, cases: list[Case]) -> list[str]:
+    """Why saved results can't stand for the files as they are now. Empty if they can."""
+    problems = []
+    if new.meta.get("files_sha") != files_sha:
+        problems.append("The agent changed after these results were made. Run the suite again.")
+    if new.meta["grader_version"] != GRADER_VERSION:
+        problems.append("These results were graded by another version of the suite.")
+    wrong = [c.id for c in cases if c.id not in new.cases or new.cases[c.id].sha != c.sha]
+    if wrong:
+        problems.append(f"{len(wrong)} of {len(cases)} conversations are missing or out of date.")
+    thin = [i for i, c in new.cases.items() if len(c.scores) < 3]
+    if thin:
+        problems.append(f"{len(thin)} conversations were tried fewer than 3 times.")
+    if new.meta["agent"].get("simulated"):
+        problems.append("These results come from a scripted agent, not an AI.")
+    return problems
+
+
 def _could_not_run(new: Summary, old: Summary | None, rules: Rules) -> list[str]:
     problems = []
     total = new.tries + new.errors
@@ -159,8 +177,11 @@ def _compare(
         more = f" and {len(broken) - 6} more" if len(broken) > 6 else ""
         reasons.append(f"Always passed before, never passes now: {', '.join(broken[:6])}{more}.")
 
+    # Your own computer has no price per token, so compare the work done instead.
+    priced = new.mean("cost_usd") is not None and old.mean("cost_usd") is not None
+    cost = ("cost_usd", "Cost") if priced else ("tokens", "Tokens used")
     for metric, title, limit in (
-        ("cost_usd", "Cost", rules.max_cost_ratio),
+        (*cost, rules.max_cost_ratio),
         ("latency_s", "Response time", rules.max_latency_ratio),
     ):
         if metric == "latency_s" and new.meta["agent"].get("simulated"):
@@ -168,7 +189,7 @@ def _compare(
         pairs = [(old.cases[i].mean(metric), new.cases[i].mean(metric)) for i in shared]
         known = [(a, b) for a, b in pairs if a is not None and b is not None]
         if not known or sum(a for a, _ in known) <= 0:
-            notes.append(f"{title} wasn't compared. Is the model listed in prices.yaml?")
+            notes.append(f"{title} wasn't compared, because a run didn't record it.")
             continue
         ratio = sum(b for _, b in known) / sum(a for a, _ in known)
         if ratio > limit and chance_of_drop([a - b for a, b in known]) <= rules.max_chance:
