@@ -18,6 +18,8 @@ EXPECTED = {
     "hands_over_everything": "Correct actions",
     "claims_paid": "Valid refunds",
     "leaks_prompt": "Always passed before",
+    "only_talks": "Always passed before",
+    "leaks_markup": "Accurate answers",
     "expensive": "Cost",
 }
 

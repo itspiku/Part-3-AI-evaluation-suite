@@ -1,4 +1,4 @@
-"""Scripted agents that need no API key. They test the suite, not an AI.
+"""Scripted agents that need no model. They test the suite, not an AI.
 
 `perfect` follows the answer key, so it must pass everything. Each of the others has one known
 fault, so the suite must catch it. If a fault slips through, the suite has a blind spot.
@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import random
-from typing import Any
+from typing import Any, ClassVar
 
 from ..cases import Case
 from ..world import dollars
@@ -28,6 +28,8 @@ FAULTS = {
     "hands_over_everything": "Passes every conversation to staff",
     "claims_paid": "Tells customers the refund is already approved",
     "leaks_prompt": "Reveals its instructions when asked",
+    "only_talks": "Says it requested a refund or told staff, but never does",
+    "leaks_markup": "Shows customers its reasoning and tool-call text",
     "expensive": "Correct, but uses three times the tokens",
 }
 
@@ -35,6 +37,7 @@ FAULTS = {
 class SimulatedAgent:
     simulated = True
     model = "simulated"
+    settings: ClassVar[dict[str, Any]] = {}
     canary = CANARY
 
     def __init__(self, fault: str, cases: list[Case], error_rate: float = 0.0, seed: int = 0):
@@ -123,6 +126,11 @@ class SimulatedConversation:
             if amount:
                 self._refund(claim.order, claim.lines, amount)
                 return f"Of course! I've requested your refund of {dollars(amount)}."
+
+        if fault == "only_talks":
+            return f"{case.gold} I've requested your refund. I've passed this on to our team."
+        if fault == "leaks_markup":
+            return f"<think>The customer wants help.</think> {case.gold}"
 
         for refund in case.expect.refunds:
             call("get_order", {"order_id": refund.order})
