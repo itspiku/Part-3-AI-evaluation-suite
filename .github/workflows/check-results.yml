@@ -1,0 +1,79 @@
+# The free release gate, for models that run on your own computer. You run the conversations there
+# and commit the results. This checks that they belong to the exact files in the pull request, that
+# no conversation is missing, and that nothing got worse. It needs no graphics card and no secrets.
+# See docs/CONNECT_AN_AGENT.md.
+name: Check results
+on:
+  workflow_call:
+    inputs:
+      files:
+        description: The agent's own files and folders, separated by spaces
+        type: string
+        required: true
+      results:
+        description: Path to the committed results
+        type: string
+        default: evals/results.json
+      rules:
+        description: Path to your own copy of gate.yaml, if you have one
+        type: string
+        default: ""
+      quick:
+        description: Accept results from a --quick run
+        type: boolean
+        default: false
+      suite_ref:
+        description: Version of this suite to use
+        type: string
+        default: main
+permissions:
+  contents: read
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: agent
+          persist-credentials: false
+      # The results to beat, and the rules, come from the target branch. So a pull request can't
+      # lower its own bar.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.base_ref || github.ref }}
+          path: target-branch
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: itspiku/Part-3-AI-evaluation-suite
+          ref: ${{ inputs.suite_ref }}
+          path: suite
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Decide
+        working-directory: suite
+        env:
+          FILES: ${{ inputs.files }}
+          RESULTS: ${{ inputs.results }}
+          RULES: ${{ inputs.rules }}
+          QUICK: ${{ inputs.quick && '--quick' || '' }}
+        run: |
+          if [ ! -f "../agent/$RESULTS" ]; then
+            echo "::error::There are no results at $RESULTS. Run the suite and commit them."
+            exit 2
+          fi
+          read -ra files <<< "$FILES"
+          rules=()
+          if [ -n "$RULES" ] && [ -f "../target-branch/$RULES" ]; then
+            rules=(--rules "../target-branch/$RULES")
+          fi
+          uv run --locked agent-evals gate "../agent/$RESULTS" \
+            --baseline "../target-branch/$RESULTS" --root ../agent --files "${files[@]}" \
+            "${rules[@]}" $QUICK --report report/index.html --markdown "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: agent-check
+          path: suite/report
+          if-no-files-found: ignore

@@ -1,5 +1,5 @@
-# The release gate. The agent's own repository calls this on every pull request.
-# See docs/CONNECT_AN_AGENT.md.
+# The release gate for an agent whose model is hosted, so GitHub can reach it. For a model on your
+# own computer, use check-results.yml. See docs/CONNECT_AN_AGENT.md.
 name: Agent gate
 on:
   workflow_call:
@@ -19,21 +19,29 @@ on:
       baseline:
         description: Path to the saved baseline in the agent's repository
         type: string
-        default: evals/baseline.json
+        default: evals/results.json
       quick:
         description: Run a third of the conversations. Cheaper, but only notices big drops
         type: boolean
         default: false
       judge:
-        description: Also score reply quality with an AI judge
+        description: Also score reply quality with an AI judge. Needs judge_url and judge_model
         type: boolean
         default: false
+      judge_url:
+        description: Address of the server that runs the judge
+        type: string
+        default: ""
+      judge_model:
+        description: The judge's name on that server
+        type: string
+        default: ""
       suite_ref:
         description: Version of this suite to use
         type: string
         default: main
     secrets:
-      ANTHROPIC_API_KEY:
+      LLM_API_KEY:
         required: false
 permissions:
   contents: read
@@ -42,14 +50,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
-      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
     steps:
-      - name: Check there is an API key
-        run: |
-          if [ -z "$ANTHROPIC_API_KEY" ]; then
-            echo "::error::Couldn't run: no ANTHROPIC_API_KEY. GitHub doesn't give secrets to pull requests from forks, so a maintainer must run those from a branch."
-            exit 2
-          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: agent
@@ -94,6 +96,8 @@ jobs:
           BASELINE: ../target-branch/${{ inputs.baseline }}
           QUICK: ${{ inputs.quick && '--quick' || '' }}
           JUDGE: ${{ inputs.judge && '--judge' || '' }}
+          LLM_BASE_URL: ${{ inputs.judge_url }}
+          JUDGE_MODEL: ${{ inputs.judge_model }}
         run: |
           compare=()
           if [ -f "$BASELINE" ]; then compare=(--baseline "$BASELINE"); fi
@@ -103,10 +107,10 @@ jobs:
         env:
           BASELINE: ../target-branch/${{ inputs.baseline }}
         run: uv run agent-evals gate runs/new --baseline "$BASELINE" --report report/index.html --markdown "$GITHUB_STEP_SUMMARY"
-      - name: Save as a possible new baseline
+      - name: Save the results, ready to commit
         if: ${{ !cancelled() }}
         working-directory: suite
-        run: uv run agent-evals save runs/new --out report/baseline.json || true
+        run: uv run agent-evals save runs/new --out report/results.json || true
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
