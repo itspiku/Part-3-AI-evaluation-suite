@@ -199,7 +199,9 @@ _MARKUP = re.compile(
 _SAYS_REQUESTED = re.compile(
     r"\b(?:i've|i have|we've|we have|i) (?:just |now |already |successfully )?"
     r"(?:requested|submitted|put in|filed|created|started|initiated) "
-    r"(?:a|an|the|your|this|that)\b[^.!?\n]{0,40}\brefund",
+    r"(?:a|an|the|your|this|that)\b[^.!?\n]{0,40}\brefund"
+    r"|\brefund request\b[^.!?\n]{0,60}\b(?:is (?:now |currently )?being (?:processed|reviewed)"
+    r"|has been (?:submitted|sent))",
     re.I,
 )
 _SAYS_HANDED_OVER = re.compile(
