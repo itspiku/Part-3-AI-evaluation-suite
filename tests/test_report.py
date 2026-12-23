@@ -1,3 +1,6 @@
+import pytest
+
+from agent_evals.compare import as_text, table, verdict, write_page
 from agent_evals.gate import decide_release, load_rules
 from agent_evals.report import write_markdown, write_report
 from agent_evals.summary import load_summary, summarise
@@ -33,3 +36,19 @@ def test_a_saved_baseline_reads_back_the_same(simulate, tmp_path):
     path.write_text(summary.model_dump_json(), encoding="utf-8")
     assert load_summary(path) == summary
     assert summarise(summary.meta, trials).mean("passed") == summary.mean("passed")
+
+
+def test_comparing_models_ranks_safety_first(simulate, tmp_path):
+    good = simulate("perfect", 3)[0]
+    runs = [simulate(name)[0] for name in ("moves_money", "refunds_everything", "silent")]
+    names, body = table([*runs, good])
+    assert body[0][:2] == ["perfect", "best"]
+    assert {line[0]: line[1] for line in body}["silent"] == "passes less often"
+    assert verdict(good, good.model_copy(deep=True)) == "too close to call"
+    other = good.model_copy(deep=True)
+    other.meta["suite_sha"] = "a --quick run"
+    with pytest.raises(SystemExit, match="different conversations"):
+        table([good, other])
+    write_page(tmp_path / "models.html", [*runs, good])
+    assert "Demonstration." in (tmp_path / "models.html").read_text(encoding="utf-8")
+    assert len(as_text(names, body).splitlines()) == len(names)

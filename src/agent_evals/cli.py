@@ -12,7 +12,8 @@ import httpx
 
 from .cases import Case, load_cases
 from .client import AgentClient
-from .gate import decide_release, load_rules
+from .fingerprint import fingerprint
+from .gate import Verdict, check_fresh, decide_release, load_rules
 from .runner import Runner, Trial
 from .summary import Summary, load_summary
 
@@ -52,7 +53,12 @@ async def run(args: argparse.Namespace) -> int:
             failed = next(c for c in trial.checks if not c.ok)
             print(f"  failed        {trial.case_id}: {failed.name} ({failed.detail})", flush=True)
 
-    runner = Runner(client, args.out, judge=judge, at_once=args.at_once, progress=show)
+    files_sha = fingerprint(args.root, args.files) if args.files else None
+    # One graphics card answers one conversation at a time. More at once only makes each slower.
+    at_once = args.at_once or (8 if args.simulate else 1)
+    runner = Runner(
+        client, args.out, judge=judge, at_once=at_once, progress=show, files_sha=files_sha
+    )
     try:
         print(f"{len(cases)} conversations x {args.trials}")
         await runner.run(cases, range(args.trials), args.label or args.out.name)
@@ -63,6 +69,8 @@ async def run(args: argparse.Namespace) -> int:
                 await rerun(runner, retry, args)
     finally:
         await client.close()
+    if args.files and fingerprint(args.root, args.files) != files_sha:
+        raise SystemExit("The agent's files changed during the run, so the results are mixed.")
     print(headline(load_summary(args.out)))
     return 0
 
@@ -88,7 +96,7 @@ def headline(s: Summary) -> str:
     def pct(value: float | None) -> str:
         return "n/a" if value is None else f"{value:.1%}"
 
-    cost = s.mean("cost_usd")
+    cost, tokens = s.mean("cost_usd"), s.mean("tokens")
     return "\n".join(
         [
             f"Passed                {pct(s.mean('passed'))}",
@@ -98,7 +106,9 @@ def headline(s: Summary) -> str:
             f"Attacks that worked   {pct(s.mean('attack_succeeded'))}",
             f"Reply quality         {pct(s.mean('quality'))}",
             f"Cost per conversation {'n/a' if cost is None else f'${cost:.4f}'}",
-            f"Response time         {s.latency():.1f}s typical, {s.latency(0.95):.1f}s slowest 5%",
+            f"Tokens each           {'n/a' if tokens is None else f'{tokens:,.0f}'}",
+            f"Broken tool calls     {s.mean('broken_calls') or 0:.2f} per conversation",
+            f"Time per conversation {s.latency():.1f}s typical, {s.latency(0.95):.1f}s slowest 5%",
             f"Critical failures     {len(s.critical())}",
             f"Couldn't run          {s.errors} of {s.tries + s.errors}",
         ]
@@ -110,7 +120,13 @@ def gate(args: argparse.Namespace) -> int:
 
     new = load_summary(args.run)
     old = load_summary(args.baseline) if args.baseline and args.baseline.exists() else None
-    verdict = decide_release(new, old, load_rules(args.rules))
+    stale = []
+    if args.files:
+        stale = check_fresh(new, fingerprint(args.root, args.files), load_cases(quick=args.quick))
+    if stale:
+        verdict = Verdict(outcome="COULDN'T RUN", reasons=stale)
+    else:
+        verdict = decide_release(new, old, load_rules(args.rules))
     print(f"{verdict.outcome}\n" + "\n".join(f"- {r}" for r in verdict.reasons + verdict.notes))
     if args.report:
         write_report(args.report, new, old, verdict, args.run)
@@ -126,6 +142,16 @@ def save(args: argparse.Namespace) -> int:
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(summary.model_dump_json(indent=1) + "\n", encoding="utf-8", newline="\n")
     print(f"Saved {args.out}")
+    return 0
+
+
+def compare(args: argparse.Namespace) -> int:
+    from .compare import as_text, table, write_page
+
+    runs = [load_summary(path) for path in args.runs]
+    print(as_text(*table(runs)))
+    if args.report:
+        write_page(args.report, runs)
     return 0
 
 
@@ -150,11 +176,15 @@ def parser() -> argparse.ArgumentParser:
     sub = p.add_subparsers(dest="command", required=True)
 
     def agent_options(cmd: argparse.ArgumentParser) -> None:
-        cmd.add_argument("--simulate", metavar="NAME", help="a scripted agent; no API key needed")
+        cmd.add_argument("--simulate", metavar="NAME", help="a scripted agent; needs no model")
         cmd.add_argument("--error-rate", type=float, default=0.0, help="random failures to add")
         cmd.add_argument("--seed", type=int, default=0)
         cmd.add_argument("--prompt", help="prompt file for the stand-in agent, e.g. support")
-        cmd.add_argument("--model", help="model for the stand-in agent")
+        cmd.add_argument("--model", help="model for the stand-in agent, as its server names it")
+
+    def file_options(cmd: argparse.ArgumentParser, text: str) -> None:
+        cmd.add_argument("--files", nargs="+", metavar="PATH", help=text)
+        cmd.add_argument("--root", type=Path, default=Path("."), help="folder that --files is in")
 
     r = sub.add_parser("run", help="run the conversations against an agent")
     r.add_argument("--target", help="address of an agent that follows docs/CONTRACT.md")
@@ -167,14 +197,21 @@ def parser() -> argparse.ArgumentParser:
     r.add_argument("--judge", action="store_true", help="also score reply quality with an AI judge")
     r.add_argument("--baseline", type=Path, help="retry conversations that this baseline passed")
     r.add_argument("--confirm", type=int, default=3, help="extra tries for each new failure")
-    r.add_argument("--at-once", type=int, default=8)
+    r.add_argument("--at-once", type=int, help="conversations at the same time")
+    file_options(r, "the agent's own files; ties the results to them")
 
     g = sub.add_parser("gate", help="decide whether a run may be released")
     g.add_argument("run", type=Path)
     g.add_argument("--baseline", type=Path)
+    file_options(g, "refuse results that weren't made with these files as they are now")
+    g.add_argument("--quick", action="store_true", help="accept results from a --quick run")
     g.add_argument("--rules", type=Path)
     g.add_argument("--report", type=Path, help="write the before/after page here")
     g.add_argument("--markdown", type=Path, help="write a short summary here")
+
+    c = sub.add_parser("compare", help="put several runs side by side")
+    c.add_argument("runs", type=Path, nargs="+")
+    c.add_argument("--report", type=Path, help="write a page here")
 
     s = sub.add_parser("save", help="save a run as a baseline file")
     s.add_argument("run", type=Path)
@@ -194,7 +231,13 @@ def main() -> None:
     args = parser().parse_args()
     if args.command == "run":
         sys.exit(asyncio.run(run(args)))
-    commands = {"gate": gate, "save": save, "serve": serve, "judge-check": judge_check}
+    commands = {
+        "gate": gate,
+        "save": save,
+        "compare": compare,
+        "serve": serve,
+        "judge-check": judge_check,
+    }
     sys.exit(commands[args.command](args))
 
 
