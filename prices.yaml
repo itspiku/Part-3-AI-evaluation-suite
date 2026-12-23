@@ -1,8 +1,8 @@
-# US dollars per million tokens. Source: https://platform.claude.com/docs/en/about-claude/pricing
-# (read 2026-12-23). Cache writes are the 5-minute rate. Add a row for any other model you test.
-claude-opus-5-6:   {input: 4.00, output: 20.00, cache_read: 0.20, cache_write: 5.00}
-claude-opus-5-5:   {input: 4.00, output: 20.00, cache_read: 0.20, cache_write: 5.00}
-claude-sonnet-5-6: {input: 2.00, output: 10.00, cache_read: 0.10, cache_write: 2.50}
-claude-sonnet-5-5: {input: 2.00, output: 10.00, cache_read: 0.10, cache_write: 2.50}
-claude-haiku-5-5:  {input: 0.10, output: 0.50, cache_read: 0.01, cache_write: 0.125}  # prompts up to 100K tokens
-simulated:         {input: 2.00, output: 10.00, cache_read: 0.10, cache_write: 2.50}  # made-up usage, demo only
+# What a model costs, for the "Cost per conversation" score. Without a row here, the gate compares
+# tokens used instead, so you only need this if you pay for the model.
+#
+# A rented or owned machine, in US dollars per hour. Use with --at-once 1:
+#   qwen/qwen3-8b: {per_hour: 0.40}
+# A hosted model, in US dollars per million tokens:
+#   some/model: {input: 0.10, output: 0.40, cache_read: 0.10, cache_write: 0.10}
+simulated: {input: 2.00, output: 10.00, cache_read: 0.10, cache_write: 2.50}  # made up, demo only

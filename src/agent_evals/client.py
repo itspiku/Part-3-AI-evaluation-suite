@@ -15,7 +15,7 @@ class CouldNotRun(Exception):
 
 class AgentClient:
     def __init__(
-        self, base_url: str, transport: httpx.AsyncBaseTransport | None = None, timeout: float = 180
+        self, base_url: str, transport: httpx.AsyncBaseTransport | None = None, timeout: float = 600
     ):
         self.http = httpx.AsyncClient(base_url=base_url, transport=transport, timeout=timeout)
 

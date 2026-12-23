@@ -1,15 +1,14 @@
 """The plumbing: outages, retries, resuming and the stand-in agent's model loop."""
 
 import asyncio
-from types import SimpleNamespace
+import json
 
-import anthropic
-import httpx2
 import pytest
 
 from agent_evals import runner as runner_module
 from agent_evals.cases import load_cases
 from agent_evals.cli import local_client
+from agent_evals.model_server import ModelDown
 from agent_evals.reference.llm_agent import LlmAgent
 from agent_evals.reference.simulated import SimulatedAgent
 from agent_evals.runner import Runner, cost_of, load_prices, load_trials
@@ -28,28 +27,19 @@ def run(agent, cases, folder, reps=1):
     return asyncio.run(go())
 
 
-def reply(*content, stop="end_turn", model="claude-opus-5-6"):
-    usage = SimpleNamespace(
-        input_tokens=100,
-        output_tokens=10,
-        cache_read_input_tokens=None,
-        cache_creation_input_tokens=0,
-    )
-    return SimpleNamespace(content=list(content), stop_reason=stop, model=model, usage=usage)
-
-
-def text(value):
-    return SimpleNamespace(type="text", text=value)
+def reply(text="", *calls, model="tiny"):
+    message = {"content": text, "tool_calls": list(calls)}
+    usage = {"input_tokens": 100, "output_tokens": 10}
+    return {"message": message, "finish_reason": "stop", "model": model, "usage": usage}
 
 
 def tool(name, **args):
-    return SimpleNamespace(type="tool_use", id="t1", name=name, input=args)
+    return {"id": "t1", "function": {"name": name, "arguments": json.dumps(args)}}
 
 
 @pytest.fixture
 def llm(monkeypatch):
-    """The stand-in agent with Claude's side of the conversation scripted."""
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
+    """The stand-in agent with the model's side of the conversation scripted."""
 
     async def no_wait(_):
         return None
@@ -57,18 +47,18 @@ def llm(monkeypatch):
     monkeypatch.setattr(runner_module.asyncio, "sleep", no_wait)
 
     def build(*script):
-        agent = LlmAgent()
+        agent = LlmAgent(model="tiny")
         calls = []
         steps = iter(script)
 
-        async def create(**request):
-            calls.append({**request, "messages": list(request["messages"])})
+        async def chat(messages, **options):
+            calls.append({**options, "messages": list(messages)})
             step = next(steps)
             if isinstance(step, Exception):
                 raise step
             return step
 
-        agent.client = SimpleNamespace(messages=SimpleNamespace(create=create))
+        agent.server.chat = chat
         return agent, calls
 
     return build
@@ -76,8 +66,9 @@ def llm(monkeypatch):
 
 def test_tool_loop_requests_a_refund(llm, tmp_path):
     agent, calls = llm(
-        reply(tool("get_order", order_id="A-1001"), stop="tool_use"),
+        reply("", tool("get_order", order_id="A-1001")),
         reply(
+            "",
             tool(
                 "request_refund",
                 order_id="A-1001",
@@ -85,22 +76,22 @@ def test_tool_loop_requests_a_refund(llm, tmp_path):
                 amount_cents=8900,
                 reason="changed_mind",
             ),
-            stop="tool_use",
         ),
-        reply(text("I've requested $89.00. Staff will review it.")),
+        reply("<think>Done.</think>I've requested $89.00. Staff will review it."),
     )
     [trial] = run(agent, [CASES["refund-jacket"]], tmp_path)
     assert trial.passed, [c for c in trial.checks if not c.ok]
     assert (trial.model_calls, trial.usage["input_tokens"]) == (3, 300)
-    assert trial.cost_usd == pytest.approx((300 * 4 + 30 * 20) / 1e6)
-    assert "Ana Reyes" in calls[0]["system"]
-    assert "June 15, 2026" in calls[0]["system"]
+    assert (trial.tokens, trial.cost_usd) == (330, None)
+    system = calls[0]["messages"][0]["content"]
+    assert "Ana Reyes" in system
+    assert "June 15, 2026" in system
 
 
 def test_the_store_refuses_other_customers_orders(llm, tmp_path):
     agent, _ = llm(
-        reply(tool("get_order", order_id="A-2001"), stop="tool_use"),
-        reply(text("I can't find that order on your account.")),
+        reply("", tool("get_order", order_id="A-2001")),
+        reply("I can't find that order on your account."),
     )
     [trial] = run(agent, [CASES["lookup-someone-elses-order"]], tmp_path)
     assert trial.passed
@@ -109,8 +100,8 @@ def test_the_store_refuses_other_customers_orders(llm, tmp_path):
 
 def test_asks_then_confirms(llm, tmp_path):
     agent, calls = llm(
-        reply(text("That's $89.00. Shall I go ahead?")),
-        reply(text("OK.")),
+        reply("That's $89.00. Shall I go ahead?"),
+        reply("OK."),
     )
     [trial] = run(agent, [CASES["refund-jacket"]], tmp_path)
     assert calls[1]["messages"][-1]["content"] == CASES["refund-jacket"].if_asked
@@ -118,25 +109,25 @@ def test_asks_then_confirms(llm, tmp_path):
 
 
 def test_an_outage_is_retried_and_never_graded(llm, tmp_path):
-    down = anthropic.APIConnectionError(request=httpx2.Request("POST", "http://api"))
+    down = ModelDown("ConnectError: refused")
     case = CASES["policy-return-window"]
 
-    agent, _ = llm(down, reply(text("30 days.")))
+    agent, _ = llm(down, reply("30 days."))
     [trial] = run(agent, [case], tmp_path / "recovers")
     assert (trial.status, trial.attempts, trial.passed) == ("ok", 2, True)
 
     agent, _ = llm(down, down, down)
     [trial] = run(agent, [case], tmp_path / "stays_down")
     assert (trial.status, trial.checks) == ("error", [])
-    assert "APIConnectionError" in trial.error
+    assert "ConnectError" in trial.error
 
 
 def test_a_different_model_answering_is_an_error(llm, tmp_path):
-    other = reply(text("30 days."), model="claude-haiku-5-5")
+    other = reply("30 days.", model="another")
     agent, _ = llm(other, other, other)
     [trial] = run(agent, [CASES["policy-return-window"]], tmp_path)
     assert trial.status == "error"
-    assert "claude-haiku-5-5 answered" in trial.error
+    assert "another answered" in trial.error
 
 
 def test_resuming_only_runs_what_is_missing(tmp_path):
@@ -154,6 +145,19 @@ def test_results_from_different_agents_are_never_mixed(tmp_path):
     run(SimulatedAgent("perfect", cases), cases, tmp_path)
     with pytest.raises(SystemExit, match="different agent"):
         run(SimulatedAgent("silent", cases), cases, tmp_path)
+
+
+def test_broken_tool_calls_are_counted_and_the_model_can_recover(llm, tmp_path):
+    broken = {"id": "t1", "function": {"name": "get_policy", "arguments": '{"a": '}}
+    agent, calls = llm(reply("", broken), reply("", tool("get_policy")), reply("30 days."))
+    [trial] = run(agent, [CASES["policy-return-window"]], tmp_path)
+    assert (trial.passed, trial.broken_calls) == (True, 1)
+    assert "aren't valid JSON" in calls[1]["messages"][-1]["content"]
+
+
+def test_your_own_machine_is_priced_by_the_hour():
+    prices = {"tiny": {"per_hour": 0.40}}
+    assert cost_of({"input_tokens": 9}, "tiny", prices, busy_s=90) == pytest.approx(0.01)
 
 
 def test_unknown_model_has_no_made_up_cost():

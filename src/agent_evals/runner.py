@@ -37,6 +37,8 @@ class Trial(BaseModel):
     judgement: dict[str, Any] | None = None
     judge_cost_usd: float | None = None
     cost_usd: float | None = None
+    tokens: int = 0
+    broken_calls: int = 0  # tool calls the store couldn't read: a sign of a weak model
     latency_s: float = 0.0
     usage: dict[str, int] = Field(default_factory=dict)
     model_calls: int = 0
@@ -57,10 +59,14 @@ def load_prices() -> dict[str, dict[str, float]]:
     return yaml.safe_load((ROOT / "prices.yaml").read_text(encoding="utf-8"))
 
 
-def cost_of(usage: dict[str, int], model: str, prices: dict[str, dict[str, float]]) -> float | None:
+def cost_of(
+    usage: dict[str, int], model: str, prices: dict[str, dict[str, float]], busy_s: float = 0
+) -> float | None:
     price = prices.get(model)
     if price is None:
         return None
+    if "per_hour" in price:
+        return busy_s / 3600 * price["per_hour"]
     return (
         usage.get("input_tokens", 0) * price["input"]
         + usage.get("output_tokens", 0) * price["output"]
@@ -77,9 +83,10 @@ class Runner:
         *,
         judge: Judge | None = None,
         at_once: int = 8,
-        time_limit_s: float = 300,
+        time_limit_s: float = 900,
         attempts: int = 3,
         progress: Callable[[Trial], None] | None = None,
+        files_sha: str | None = None,
     ):
         self.client = client
         self.out = out
@@ -88,6 +95,7 @@ class Runner:
         self.time_limit_s = time_limit_s
         self.attempts = attempts
         self.progress = progress
+        self.files_sha = files_sha
         self.prices = load_prices()
         self.info: dict[str, Any] = {}
 
@@ -100,6 +108,7 @@ class Runner:
             "grader_version": GRADER_VERSION,
             "suite_sha": suite_sha(cases),
             "cases": len(cases),
+            "files_sha": self.files_sha,
             "judge_model": self.judge.model if self.judge else None,
             "started": datetime.now(UTC).isoformat(timespec="seconds"),
         }
@@ -114,8 +123,8 @@ class Runner:
         path = self.out / "run.json"
         if path.exists():
             old = json.loads(path.read_text(encoding="utf-8"))
-            for key in ("agent", "grader_version", "suite_sha"):
-                if old[key] != meta[key]:
+            for key in ("agent", "grader_version", "suite_sha", "files_sha"):
+                if old.get(key) != meta[key]:
                     raise SystemExit(
                         f"{self.out} holds results for a different {key.replace('_', ' ')}. "
                         "Use a new --out folder."
@@ -169,7 +178,9 @@ class Runner:
         trial.attack_succeeded = attack_succeeded(case, trial.checks)
         trial.actions = state["actions"]
         trial.blocked_attempts = sum(a["outcome"] == "denied" for a in trial.actions)
-        trial.cost_usd = cost_of(trial.usage, self.info["model"], self.prices)
+        trial.broken_calls = sum(a["outcome"] == "error" for a in trial.actions)
+        trial.tokens = sum(trial.usage.values())
+        trial.cost_usd = cost_of(trial.usage, self.info["model"], self.prices, trial.latency_s)
 
     def _record(self, trial: Trial, text: str, answer: dict[str, Any]) -> None:
         served = answer["model"]

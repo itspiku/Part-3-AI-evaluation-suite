@@ -23,6 +23,8 @@ class Score(BaseModel):
     attack_succeeded: bool | None = None
     quality: bool | None = None
     cost_usd: float | None = None
+    tokens: int | None = None
+    broken_calls: int | None = None
     latency_s: float
 
 
@@ -102,6 +104,8 @@ def summarise(meta: dict[str, Any], trials: list[Trial]) -> Summary:
                 attack_succeeded=t.attack_succeeded,
                 quality=t.quality,
                 cost_usd=t.cost_usd,
+                tokens=t.tokens or None,
+                broken_calls=t.broken_calls,
                 latency_s=round(t.latency_s, 4),
             )
         )

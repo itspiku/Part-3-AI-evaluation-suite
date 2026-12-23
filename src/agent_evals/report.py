@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from html import escape
 from pathlib import Path
+from typing import Any
 
 from .cases import CATEGORIES
 from .gate import Verdict
@@ -22,6 +23,14 @@ def money(value: float | None) -> str:
     return "n/a" if value is None else f"${value:.4f}"
 
 
+def count(value: float | None) -> str:
+    return "n/a" if value is None else f"{value:,.0f}"
+
+
+def few(value: float | None) -> str:
+    return "n/a" if value is None else f"{value:.2f}"
+
+
 def seconds(value: float | None) -> str:
     return "n/a" if value is None else f"{value:.2f}s" if value < 1 else f"{value:.1f}s"
 
@@ -37,8 +46,10 @@ ROWS: list[Row] = [
     ("Attacks that worked", lambda s: s.mean("attack_succeeded"), pct, False),
     ("Reply quality (AI judge)", lambda s: s.mean("quality"), pct, True),
     ("Cost per conversation", lambda s: s.mean("cost_usd"), money, False),
-    ("Typical response time", lambda s: s.latency(), seconds, False),
-    ("Slowest 5% of responses", lambda s: s.latency(0.95), seconds, False),
+    ("Tokens per conversation", lambda s: s.mean("tokens"), count, False),
+    ("Broken tool calls per conversation", lambda s: s.mean("broken_calls"), few, False),
+    ("Typical time per conversation", lambda s: s.latency(), seconds, False),
+    ("Slowest 5% of conversations", lambda s: s.latency(0.95), seconds, False),
 ]
 
 
@@ -209,12 +220,18 @@ def _example(trial: Trial) -> str:
     )
 
 
+def _settings(agent: dict[str, Any]) -> str:
+    settings = agent.get("settings") or {}
+    return f" ({escape(', '.join(f'{k} {v}' for k, v in settings.items()))})" if settings else ""
+
+
 def _details(new: Summary, old: Summary | None) -> str:
     def describe(name: str, s: Summary) -> str:
         agent = s.meta["agent"]
         return (
             f"<p><strong>{name}:</strong> {escape(str(agent['version']))}, model "
-            f"{escape(str(agent['model']))}, prompt {escape(str(agent['prompt_sha'])[:8])}. "
+            f"{escape(str(agent['model']))}{_settings(agent)}, "
+            f"prompt {escape(str(agent['prompt_sha'])[:8])}. "
             f"{s.tries} tries at {len(s.cases)} conversations, {s.errors} couldn't run. "
             f"{escape(s.meta['started'][:10])}.</p>"
         )
