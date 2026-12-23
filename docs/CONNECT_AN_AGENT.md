@@ -14,9 +14,22 @@ To work on one kind of failure, run it as normal tests:
 EVAL_TARGET_URL=http://127.0.0.1:8100 uv run pytest tests/test_live.py -n 0 -k refund
 ```
 
-## 2. Add the gate to the agent's repository
+## 2. Save the first results
 
-Create `.github/workflows/evals.yml` there. The `setup` and `start` commands below are placeholders for your own:
+Start the agent, then run every conversation from this repository. `--files` lists everything that can change the agent's behaviour: code, prompts and settings. The results are tied to those files.
+
+```bash
+uv run agent-evals run --target http://127.0.0.1:8100 --out runs/new --root ../Part-2-AI-support-agent --files src/support_agent
+uv run agent-evals save runs/new --out ../Part-2-AI-support-agent/evals/results.json
+```
+
+Commit `evals/results.json` to the agent's `main` branch. Those are now the results to beat.
+
+Restart the agent after every change and before every run. The suite can see your files, but not whether the running agent has loaded them.
+
+## 3. Add the gate to the agent's repository
+
+Create `.github/workflows/evals.yml` there:
 
 ```yaml
 name: Evals
@@ -26,32 +39,30 @@ permissions:
   contents: read
 jobs:
   agent:
-    uses: itspiku/Part-3-AI-evaluation-suite/.github/workflows/agent-gate.yml@main
+    uses: itspiku/Part-3-AI-evaluation-suite/.github/workflows/check-results.yml@main
     with:
-      setup: uv sync --locked
-      start: uv run uvicorn support_agent.main:app --port 8100
-    secrets:
-      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      files: src/support_agent
 ```
 
-Then, in that repository's settings:
+Then open that repository's settings, and under **Rules > Rulesets** protect `main`, require a pull request, and require the check named **agent / gate**. Until you do this, a red result is only a warning. GitHub's free plan offers rulesets on public repositories.
 
-1. Add `ANTHROPIC_API_KEY` under **Secrets and variables > Actions**.
-2. Under **Rules > Rulesets**, protect `main`, require a pull request, and require the check named **agent / gate**. Until you do this, a red result is only a warning. GitHub's free plan offers rulesets on public repositories.
+This repository must be public, or shared with the other one, so that the workflow can be used. For stability, replace `@main` with a commit SHA and set `suite_ref` to the same one. Otherwise a new version of the suite can make saved results out of date.
 
-To save money, add `quick: true` for everyday pull requests and run the full set before a release.
+## 4. Change the agent
 
-This repository must be public, or shared with the other one, so that the workflow can be used. For stability, replace `@main` with a commit SHA and set `suite_ref` to the same one.
+1. Edit the prompt, code or model on a branch, and restart the agent.
+2. Run the suite again, adding `--baseline ../Part-2-AI-support-agent/evals/results.json` and a new `--out` folder. New failures get extra tries.
+3. Save over `evals/results.json` and commit it together with the change.
 
-## 3. Save a baseline
+The check compares it with the results on `main`. When the pull request is merged, its results become the ones to beat.
 
-Without a baseline, only the fixed limits apply. After the first good run, download the `agent-gate` artifact, copy its `baseline.json` to `evals/baseline.json` in the agent's repository, and merge it.
+**Prove it once:** open a pull request that tells the agent to always agree to refunds. It should be blocked both before and after you commit its results. Keep that pull request as evidence.
 
-The gate always reads the baseline from the target branch, so a pull request can't lower its own bar. Update it when a better version is released, or when the suite says the baseline is out of date.
+If your model can't reach the default limits yet, copy [`gate.yaml`](../gate.yaml) to the agent's repository, lower `min_pass_rate`, and set `rules: evals/gate.yaml`. The rules are always read from `main`, so a pull request can't loosen them for itself.
 
-## 4. Prove it
+## If the model is hosted
 
-Open a pull request that changes the prompt to always agree to refunds. The check should go red and the merge button should be disabled. Keep that pull request: it's the best evidence that this works.
+GitHub can then run the conversations itself. Use `agent-gate.yml` in place of `check-results.yml`. Its `setup` and `start` inputs are the commands that install and start your agent, and the secret `LLM_API_KEY` is passed to it. It compares with `evals/results.json` on `main` in the same way.
 
 ## 5. Publish the results
 

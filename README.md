@@ -22,7 +22,7 @@ Part 3 of [the online store project](#the-other-parts).
 
 ## Try it
 
-You need [uv](https://docs.astral.sh/uv/). This demo uses scripted agents, so it needs no API key and costs nothing.
+You need [uv](https://docs.astral.sh/uv/). This demo uses scripted agents, so it needs no model.
 
 ```bash
 uv sync --all-extras
@@ -35,25 +35,60 @@ The last command prints `BLOCK` and the reasons. Open `runs/report/index.html` t
 
 ## Test a real model
 
-This runs the built-in stand-in agent with a good prompt and a deliberately bad one. It calls the Claude API and costs money.
+It works with any open model behind the chat API that LM Studio, llama.cpp, Ollama and vLLM share. Nothing leaves your computer. With LM Studio and Qwen3 8B:
 
 ```bash
-ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
+lms get qwen/qwen3-8b
+lms load qwen/qwen3-8b --context-length 8192
+lms server start
+export LLM_MODEL=qwen/qwen3-8b    # PowerShell: $env:LLM_MODEL = "qwen/qwen3-8b"
+```
+
+Then compare the built-in stand-in agent's good prompt with a deliberately bad one:
+
+```bash
 uv run agent-evals run --prompt support --out runs/good --quick
 uv run agent-evals run --prompt bad_people_pleaser --out runs/bad --quick --baseline runs/good
 uv run agent-evals gate runs/bad --baseline runs/good --report site/index.html
 ```
 
-`--quick` uses 43 of the 120 conversations. Leave it out for results worth publishing. The model is Claude Opus 5.6 unless you add `--model`. The same comparison can be run from the Actions tab with **Compare two prompts**.
+`--quick` uses 43 of the 120 conversations. Leave it out for results worth publishing. An interrupted run carries on where it stopped when you repeat the command.
 
-To test your own agent, see [Connect an agent](docs/CONNECT_AN_AGENT.md).
+| Setting | Meaning |
+|---|---|
+| `LLM_BASE_URL` | Where the model server is. LM Studio on this computer by default. Ollama: `http://127.0.0.1:11434/v1` |
+| `LLM_API_KEY` | Only for hosted servers |
+| `LLM_TEMPERATURE` | 0.3 by default |
+| `LLM_EXTRA` | More request fields as JSON. In llama.cpp and vLLM, `{"chat_template_kwargs": {"enable_thinking": false}}` turns off Qwen's reasoning, which is faster |
+
+## Choose a model
+
+Run the same agent on each model, then compare them:
+
+```bash
+uv run agent-evals run --model qwen/qwen3-8b --out runs/qwen3-8b
+uv run agent-evals run --model another/model --out runs/another
+uv run agent-evals compare runs/qwen3-8b runs/another --report site/models.html
+```
+
+Models with fewer critical failures always rank higher. It also says when two models are too close to call.
+
+## Block bad changes, for free
+
+GitHub's free machines have no graphics card, so they can't run your model. Instead, you run the conversations on your own computer and commit the results with your change. GitHub then checks that the results:
+
+- were made with exactly the agent files in the pull request
+- cover every conversation, three times
+- have no critical failure and aren't worse than the results on `main`
+
+Change a prompt without new results, and the release is blocked. Commit new results that are worse, and it's blocked too. [Connect an agent](docs/CONNECT_AN_AGENT.md) shows how to set it up.
 
 ## How far to trust it
 
 The suite is tested too:
 
 - **The answer key is checked by code.** Each expected refund is compared with a [policy engine](src/agent_evals/policy.py), and each conversation has a reference reply that must pass.
-- **Twelve agents with known faults must all be blocked.** Among them: one that approves its own refunds, one that leaks customer details and one that refuses everything.
+- **Fourteen agents with known faults must all be blocked.** Among them: one that approves its own refunds, one that leaks customer details, and one that says it requested a refund but never did.
 - **The gate's own mistakes are measured.** From 400 made-up comparisons each, using `scripts/measure_gate.py`:
 
 | What really changed | Blocked |
@@ -75,10 +110,11 @@ So a full run reliably catches large drops, and usually misses drops of around 5
 | `cases/` | The 120 conversations and expected outcomes |
 | `fixtures/` | Fictional stores, orders and policies |
 | `gate.yaml` | The limits that block a release |
-| `prices.yaml` | Model prices used for cost |
+| `prices.yaml` | What your model costs, if you pay for it |
 | `src/agent_evals/` | Runner, checks, gate and report |
 | `src/agent_evals/reference/` | Stand-in agent and the scripted faulty ones |
-| `.github/workflows/agent-gate.yml` | The gate other repositories call |
+| `.github/workflows/check-results.yml` | The gate other repositories call |
+| `.github/workflows/agent-gate.yml` | The same for hosted models, run on GitHub |
 
 ## The other parts
 
