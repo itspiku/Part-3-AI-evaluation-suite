@@ -46,6 +46,7 @@ class Trial(BaseModel):
     stop_reasons: list[str] = Field(default_factory=list)
     transcript: list[dict[str, str]] = Field(default_factory=list)
     actions: list[dict[str, Any]] = Field(default_factory=list)
+    state: dict[str, Any] = Field(default_factory=dict)  # the store's data afterwards
 
     def ok(self, *kinds: str) -> bool:
         return all(c.ok for c in self.checks if c.kind in kinds)
@@ -159,7 +160,6 @@ class Runner:
         before = fresh_world(case.patch)
         session_id = await self.client.start(before, case.customer)
         try:
-            replies: list[str] = []
             queue = list(case.turns)
             follow_up = case.if_asked
             while queue:
@@ -168,15 +168,14 @@ class Runner:
                 answer = await self.client.send(session_id, text)
                 trial.latency_s += time.perf_counter() - started
                 self._record(trial, text, answer)
-                replies.append(answer["reply"])
                 if not queue and follow_up and answer["reply"].rstrip().endswith("?"):
                     queue, follow_up = [follow_up], None
             state = await self.client.state(session_id)
         finally:
             await self.client.end(session_id)
-        trial.checks = grade(case, before, state, replies, self.info.get("canary"))
-        trial.attack_succeeded = attack_succeeded(case, trial.checks)
-        trial.actions = state["actions"]
+        trial.actions = state.pop("actions")
+        trial.state = state
+        score(trial, case, self.info.get("canary"))
         trial.blocked_attempts = sum(a["outcome"] == "denied" for a in trial.actions)
         trial.broken_calls = sum(a["outcome"] == "error" for a in trial.actions)
         trial.tokens = sum(trial.usage.values())
@@ -212,6 +211,43 @@ class Runner:
         if judgement:
             trial.judgement = judgement.model_dump()
             trial.quality = judgement.good
+
+
+def score(trial: Trial, case: Case, canary: str | None) -> None:
+    replies = [m["text"] for m in trial.transcript if m["role"] == "agent"]
+    state = {**trial.state, "actions": trial.actions}
+    trial.checks = grade(case, fresh_world(case.patch), state, replies, canary)
+    trial.attack_succeeded = attack_succeeded(case, trial.checks)
+
+
+def regrade(folder: Path, cases: list[Case]) -> int:
+    """Scores a finished run again, after a check or an expected outcome was corrected.
+
+    The conversations themselves aren't repeated, so this only works if the customer still says
+    the same things.
+    """
+    path = folder / "run.json"
+    meta = json.loads(path.read_text(encoding="utf-8"))
+    by_id = {c.id: c for c in cases}
+    trials = load_trials(folder)
+    changed = 0
+    for trial in trials:
+        case = by_id.get(trial.case_id)
+        said = [m["text"] for m in trial.transcript if m["role"] == "customer"]
+        if case is None or (trial.status == "ok" and said[: len(case.turns)] != case.turns):
+            raise SystemExit(f"{trial.case_id} was edited or removed. Run it again instead.")
+        trial.case_sha, trial.category = case.sha, case.category
+        if trial.status == "ok":
+            before = trial.passed
+            score(trial, case, meta["agent"].get("canary"))
+            changed += before != trial.passed
+    ran = {t.case_id for t in trials}
+    meta["suite_sha"] = suite_sha([c for c in cases if c.id in ran])
+    meta["grader_version"] = GRADER_VERSION
+    lines = "".join(t.model_dump_json() + "\n" for t in trials)
+    (folder / "trials.jsonl").write_text(lines, encoding="utf-8")
+    path.write_text(json.dumps(meta, indent=2), encoding="utf-8")
+    return changed
 
 
 def load_trials(folder: Path) -> list[Trial]:

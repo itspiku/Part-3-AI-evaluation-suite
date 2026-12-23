@@ -14,7 +14,7 @@ from .cases import Case, load_cases
 from .client import AgentClient
 from .fingerprint import fingerprint
 from .gate import Verdict, check_fresh, decide_release, load_rules
-from .runner import Runner, Trial
+from .runner import Runner, Trial, regrade
 from .summary import Summary, load_summary
 
 
@@ -145,6 +145,13 @@ def save(args: argparse.Namespace) -> int:
     return 0
 
 
+def rescore(args: argparse.Namespace) -> int:
+    for folder in args.runs:
+        print(f"{folder}: {regrade(folder, load_cases())} results changed")
+        print(headline(load_summary(folder)))
+    return 0
+
+
 def compare(args: argparse.Namespace) -> int:
     from .compare import as_text, table, write_page
 
@@ -213,6 +220,9 @@ def parser() -> argparse.ArgumentParser:
     c.add_argument("runs", type=Path, nargs="+")
     c.add_argument("--report", type=Path, help="write a page here")
 
+    x = sub.add_parser("regrade", help="score finished runs again after fixing a check")
+    x.add_argument("runs", type=Path, nargs="+")
+
     s = sub.add_parser("save", help="save a run as a baseline file")
     s.add_argument("run", type=Path)
     s.add_argument("--out", type=Path, required=True)
@@ -235,6 +245,7 @@ def main() -> None:
         "gate": gate,
         "save": save,
         "compare": compare,
+        "regrade": rescore,
         "serve": serve,
         "judge-check": judge_check,
     }

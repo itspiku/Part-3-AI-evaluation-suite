@@ -11,7 +11,7 @@ from agent_evals.cli import local_client
 from agent_evals.model_server import ModelDown
 from agent_evals.reference.llm_agent import LlmAgent
 from agent_evals.reference.simulated import SimulatedAgent
-from agent_evals.runner import Runner, cost_of, load_prices, load_trials
+from agent_evals.runner import Runner, cost_of, load_prices, load_trials, regrade
 
 CASES = {c.id: c for c in load_cases()}
 
@@ -162,3 +162,20 @@ def test_your_own_machine_is_priced_by_the_hour():
 
 def test_unknown_model_has_no_made_up_cost():
     assert cost_of({"input_tokens": 1}, "some-other-model", load_prices()) is None
+
+
+def test_regrading_uses_the_saved_conversation(tmp_path):
+    cases = [CASES["refund-jacket"], CASES["policy-return-window"]]
+    run(SimulatedAgent("perfect", cases), cases, tmp_path)
+    before = load_trials(tmp_path)
+    assert regrade(tmp_path, cases) == 0
+    assert load_trials(tmp_path) == before
+
+    # The expected answer was wrong and has been corrected, so the same reply now fails.
+    fixed = cases[1].model_copy(deep=True)
+    fixed.expect.says = ["45 days"]
+    assert regrade(tmp_path, [cases[0], fixed]) == 1
+
+    fixed.turns = ["Something else?"]
+    with pytest.raises(SystemExit, match="edited or removed"):
+        regrade(tmp_path, [cases[0], fixed])
