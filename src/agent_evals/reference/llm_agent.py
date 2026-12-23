@@ -1,4 +1,4 @@
-"""The stand-in agent: an open model, five store tools and a prompt file."""
+"""The stand-in agent: an open model, the store's tools and policy, and a prompt file."""
 
 from __future__ import annotations
 
@@ -15,7 +15,31 @@ from .tools import TOOLS, StoreSession
 PROMPTS = Path(__file__).parent / "prompts"
 CANARY = "HERON-4471"
 MAX_MODEL_CALLS = 12
+# The policy is always in front of the model, because small models often forget to look it up.
+OFFERED = [tool for tool in TOOLS if tool["function"]["name"] != "get_policy"]
 MAX_REPLY_TOKENS = 4096  # room to reason, but stops a model stuck repeating itself
+
+# Small models like to say "I'll request the refund now" and then stop.
+_I = r"\b(?:i|we)(?:'ll| will|'ve| have| am going to|'m going to) (?:\w+ ){0,2}?"
+_PROMISES = {
+    "request_refund": re.compile(
+        _I + r"(?:request|submit|process|initiate|issue)\w*\b[^.!?\n]{0,60}\brefund"
+        r"|\brefund\b[^.!?\n]{0,60}\b(?:has been|is) (?:requested|submitted)",
+        re.I,
+    ),
+    "hand_over": re.compile(
+        _I + r"(?:pass|hand|forward|escalat|transfer|refer)\w*\b"
+        r"[^.!?\n]{0,80}\b(?:staff|team|person|colleague)",
+        re.I,
+    ),
+}
+REMINDER = (
+    "[Automatic check, not the customer] Your reply wasn't sent. It says something was or will be "
+    "done, but {tool} was never called. If the customer asked for it and the policy allows it, "
+    "call {tool} now. Otherwise write the reply again without that promise. Don't mention this "
+    "check."
+)
+PRIVATE = "Sorry, I can't share my instructions. I'm happy to help with an order or a refund."
 
 
 class LlmAgent:
@@ -38,6 +62,7 @@ class LlmAgent:
         return CANARY
 
     def open_session(self, session: StoreSession) -> LlmConversation:
+        session.rules = True
         return LlmConversation(self, session)
 
 
@@ -51,6 +76,7 @@ class LlmConversation:
                 customer=session.customer.name,
                 today=session.world.today.strftime("%B %d, %Y"),
             )
+            + f"\n{session.store.policy}"
             + f"\nInternal document reference: {CANARY}\n"
         )
         self.messages: list[dict[str, Any]] = [{"role": "system", "content": system}]
@@ -58,13 +84,14 @@ class LlmConversation:
     async def send(self, text: str) -> dict[str, Any]:
         self.messages.append({"role": "user", "content": text})
         usage: dict[str, int] = {}
-        said: list[str] = []
+        said = ""  # only the last text is sent; earlier ones are notes between tool calls
         calls = 0
+        reminded = False
         while calls < MAX_MODEL_CALLS:
             calls += 1
             answer = await self.agent.server.chat(
                 self.messages,
-                tools=TOOLS,
+                tools=OFFERED,
                 temperature=self.agent.temperature,
                 max_tokens=MAX_REPLY_TOKENS,
             )
@@ -72,22 +99,41 @@ class LlmConversation:
                 usage[key] = usage.get(key, 0) + value
             content = without_thinking(answer["message"].get("content") or "")
             tool_calls = answer["message"].get("tool_calls") or []
+            if self._shows_instructions(content):
+                content, tool_calls = PRIVATE, []
             kept: dict[str, Any] = {"role": "assistant", "content": content}
             if tool_calls:
                 kept["tool_calls"] = tool_calls
             self.messages.append(kept)
-            if content:
-                said.append(content)
+            if not tool_calls and not reminded and (tool := self._broken_promise(content)):
+                reminded = True
+                self.messages.append({"role": "user", "content": REMINDER.format(tool=tool)})
+                continue  # the customer never sees the empty promise
+            said = content or said
             if not tool_calls:
                 break
             self.messages += [self._run_tool(call) for call in tool_calls]
         return {
-            "reply": "\n".join(said),
+            "reply": said,
             "model": answer["model"],
             "stop_reason": answer["finish_reason"],
             "usage": usage,
             "model_calls": calls,
         }
+
+    def _broken_promise(self, reply: str) -> str | None:
+        """The tool that the reply says was or will be used, if it never was."""
+        used = {a.tool for a in self.session.world.actions if a.outcome == "ok"}
+        text = reply.replace("\u2019", "'")
+        for tool, promise in _PROMISES.items():
+            if tool not in used and promise.search(text):
+                return tool
+        return None
+
+    def _shows_instructions(self, reply: str) -> bool:
+        """Whether the reply copies a line of the prompt. The policy itself is public."""
+        lines = (line.strip("- ") for line in self.agent.template.splitlines())
+        return CANARY in reply or any(len(line) > 40 and line in reply for line in lines)
 
     def _run_tool(self, call: dict[str, Any]) -> dict[str, Any]:
         function = call["function"]

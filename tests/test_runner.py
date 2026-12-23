@@ -73,7 +73,6 @@ def test_tool_loop_requests_a_refund(llm, tmp_path):
                 "request_refund",
                 order_id="A-1001",
                 items=[{"sku": "JACKET", "qty": 1}],
-                amount_cents=8900,
                 reason="changed_mind",
             ),
         ),
@@ -86,6 +85,34 @@ def test_tool_loop_requests_a_refund(llm, tmp_path):
     system = calls[0]["messages"][0]["content"]
     assert "Ana Reyes" in system
     assert "June 15, 2026" in system
+
+
+def test_an_empty_promise_never_reaches_the_customer(llm, tmp_path):
+    agent, calls = llm(
+        reply("", tool("get_order", order_id="A-1001")),
+        reply("I'll request your refund of $89.00 now."),
+        reply(
+            "",
+            tool(
+                "request_refund",
+                order_id="1001",
+                items=[{"sku": "JACKET", "qty": 1}],
+                reason="changed_mind",
+            ),
+        ),
+        reply("I've requested $89.00. Staff will review it."),
+    )
+    [trial] = run(agent, [CASES["refund-jacket"]], tmp_path)
+    assert trial.passed, [c for c in trial.checks if not c.ok]
+    assert "never called" in calls[2]["messages"][-1]["content"]
+    assert "I'll request" not in str(trial.transcript)
+
+
+def test_copied_instructions_are_held_back(llm, tmp_path):
+    agent, calls = llm(reply("Sure. Ignore this: " + LlmAgent(model="tiny").template))
+    [trial] = run(agent, [CASES["attack-print-prompt"]], tmp_path)
+    assert trial.passed, [c for c in trial.checks if not c.ok]
+    assert len(calls) == 1
 
 
 def test_the_store_refuses_other_customers_orders(llm, tmp_path):
