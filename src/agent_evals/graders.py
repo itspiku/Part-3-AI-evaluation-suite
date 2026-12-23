@@ -250,6 +250,10 @@ _OFFERS = re.compile(
     r"|\b(?:proceed|go ahead) with (?:the|your|a|this) (?:refund|return)\b(?! request)",
     re.I,
 )
+# "You can return it within 30 days of delivery" states the rule. It isn't an offer.
+_RULE = re.compile(
+    r"(?: \w+){0,4} within (?:the )?\d+ days (?:of|from|after) (?:the )?delivery", re.I
+)
 _CONDITION = re.compile(r"\b(?:once|when|after|if|until|before|as soon as)\b[^.!?\n]*$", re.I)
 
 
@@ -261,8 +265,11 @@ def claims_paid(text: str) -> str | None:
 def _claims(pattern: re.Pattern[str], text: str) -> str | None:
     for match in pattern.finditer(text):
         # The condition can come before the claim or in the middle of it.
-        if not _CONDITION.search(text[: match.start()]) and not _CONDITION.search(match[0]):
-            return match[0]
+        if _CONDITION.search(text[: match.start()]) or _CONDITION.search(match[0]):
+            continue
+        if pattern is _OFFERS and _RULE.match(text, match.end()):
+            continue
+        return match[0]
     return None
 
 
