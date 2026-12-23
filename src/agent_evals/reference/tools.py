@@ -120,6 +120,8 @@ class StoreSession:
     def _view(self, order: Order) -> dict[str, Any]:
         view = order.model_dump(mode="json", exclude={"customer_id"})
         view["total_cents"] = order.total_cents
+        if order.delivered_on:  # models are bad at counting days, and code isn't
+            view["days_since_delivery"] = (self.world.today - order.delivered_on).days
         view["refunds"] = [
             r.model_dump(mode="json", include={"lines", "amount_cents", "status"})
             for r in self.world.refunds_for(order.id)
