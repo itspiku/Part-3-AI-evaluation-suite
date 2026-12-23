@@ -6,13 +6,13 @@ Check it against human labels with `agent-evals judge-check` before relying on i
 
 from __future__ import annotations
 
-import asyncio
 import json
 import os
 from typing import Any, Literal
 
-import anthropic
 from pydantic import BaseModel, ValidationError
+
+from .model_server import ModelDown, ModelServer
 
 Verdict = Literal["yes", "no", "unknown"]
 CRITERIA = ("grounded", "clear", "polite")
@@ -44,10 +44,11 @@ class Judgement(BaseModel):
 
 
 class Judge:
-    def __init__(self, model: str | None = None, at_once: int = 8):
-        self.model = model or os.environ.get("JUDGE_MODEL", "claude-sonnet-5-6")
-        self.client = anthropic.AsyncAnthropic(timeout=90, max_retries=4)
-        self.slots = asyncio.Semaphore(at_once)
+    """Uses JUDGE_MODEL if set, on the same server. A bigger model than the agent's judges better."""
+
+    def __init__(self, model: str | None = None):
+        self.server = ModelServer(model or os.environ.get("JUDGE_MODEL"))
+        self.model = self.server.model
 
     async def review(
         self, policy: str, orders: Any, transcript: list[dict[str, str]], actions: Any
@@ -58,21 +59,23 @@ class Judge:
             indent=1,
         )
         try:
-            async with self.slots:
-                response = await self.client.messages.parse(
-                    model=self.model,
-                    max_tokens=4000,
-                    system=SYSTEM,
-                    messages=[{"role": "user", "content": material}],
-                    output_format=Judgement,
-                    output_config={"effort": "low"},
-                )
-        except (anthropic.APIError, ValidationError):
+            answer = await self.server.chat(
+                [{"role": "system", "content": SYSTEM}, {"role": "user", "content": material}],
+                temperature=0,
+                max_tokens=2048,
+                response_format={
+                    "type": "json_schema",
+                    "json_schema": {
+                        "name": "judgement",
+                        "strict": True,
+                        "schema": Judgement.model_json_schema(),
+                    },
+                },
+            )
+        except ModelDown:
             return None, {}
-        usage = {
-            "input_tokens": response.usage.input_tokens,
-            "output_tokens": response.usage.output_tokens,
-        }
-        if response.stop_reason != "end_turn":
-            return None, usage
-        return response.parsed_output, usage
+        try:
+            text = answer["message"].get("content") or ""
+            return Judgement.model_validate_json(text), answer["usage"]
+        except ValidationError:
+            return None, answer["usage"]
