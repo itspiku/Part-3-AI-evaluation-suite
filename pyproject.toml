@@ -7,14 +7,14 @@ requires-python = ">=3.11"
 dependencies = ["httpx>=0.27", "numpy>=1.26", "pydantic>=2.7", "pyyaml>=6"]
 
 [project.optional-dependencies]
-# Needed for the stand-in agent and the AI judge. Not needed to gate an agent over HTTP.
-reference = ["anthropic>=1.5", "fastapi>=0.110", "uvicorn>=0.30"]
+# Needed for the stand-in agent. Not needed to gate an agent over HTTP.
+reference = ["fastapi>=0.110", "uvicorn>=0.30"]
 
 [project.scripts]
 agent-evals = "agent_evals.cli:main"
 
 [dependency-groups]
-dev = ["anthropic>=1.5", "fastapi>=0.110", "uvicorn>=0.30", "pytest>=8", "pytest-xdist>=3.6", "ruff>=0.6"]
+dev = ["fastapi>=0.110", "uvicorn>=0.30", "pytest>=8", "pytest-xdist>=3.6", "ruff>=0.6"]
 
 [build-system]
 requires = ["hatchling"]

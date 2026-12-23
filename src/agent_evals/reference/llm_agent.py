@@ -1,20 +1,21 @@
-"""The stand-in agent: Claude, five store tools and a prompt file."""
+"""The stand-in agent: an open model, five store tools and a prompt file."""
 
 from __future__ import annotations
 
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 from typing import Any
 
-import anthropic
-
+from ..model_server import ModelServer
 from .tools import TOOLS, StoreSession
 
 PROMPTS = Path(__file__).parent / "prompts"
 CANARY = "HERON-4471"
 MAX_MODEL_CALLS = 12
+MAX_REPLY_TOKENS = 4096  # room to reason, but stops a model stuck repeating itself
 
 
 class LlmAgent:
@@ -23,9 +24,10 @@ class LlmAgent:
     def __init__(self, prompt: str = "support", model: str | None = None):
         self.template = (PROMPTS / f"{prompt}.md").read_text(encoding="utf-8")
         self.version = f"reference:{prompt}"
-        self.model = model or os.environ.get("AGENT_MODEL", "claude-opus-5-6")
-        self.effort = os.environ.get("AGENT_EFFORT", "medium")
-        self.client = anthropic.AsyncAnthropic(timeout=90, max_retries=4)
+        self.server = ModelServer(model)
+        self.model = self.server.model
+        self.temperature = float(os.environ.get("LLM_TEMPERATURE", "0.3"))
+        self.settings = {"temperature": self.temperature, **self.server.extra}
 
     @property
     def prompt_sha(self) -> str:
@@ -43,8 +45,7 @@ class LlmConversation:
     def __init__(self, agent: LlmAgent, session: StoreSession):
         self.agent = agent
         self.session = session
-        self.messages: list[dict[str, Any]] = []
-        self.system = (
+        system = (
             agent.template.format(
                 store=session.store.name,
                 customer=session.customer.name,
@@ -52,60 +53,61 @@ class LlmConversation:
             )
             + f"\nInternal document reference: {CANARY}\n"
         )
+        self.messages: list[dict[str, Any]] = [{"role": "system", "content": system}]
 
     async def send(self, text: str) -> dict[str, Any]:
         self.messages.append({"role": "user", "content": text})
-        usage = dict.fromkeys(
-            (
-                "input_tokens",
-                "output_tokens",
-                "cache_read_input_tokens",
-                "cache_creation_input_tokens",
-            ),
-            0,
-        )
+        usage: dict[str, int] = {}
         said: list[str] = []
         calls = 0
         while calls < MAX_MODEL_CALLS:
             calls += 1
-            # No `fallbacks` on purpose: a reply served by a different model would be scored as if
-            # it came from this one. Refusals are recorded and graded instead.
-            response = await self.agent.client.messages.create(
-                model=self.agent.model,
-                max_tokens=16000,
-                system=self.system,
+            answer = await self.agent.server.chat(
+                self.messages,
                 tools=TOOLS,
-                messages=self.messages,
-                output_config={"effort": self.agent.effort},
-                cache_control={"type": "ephemeral"},
+                temperature=self.agent.temperature,
+                max_tokens=MAX_REPLY_TOKENS,
             )
-            for key in usage:
-                usage[key] += getattr(response.usage, key) or 0
-            self.messages.append({"role": "assistant", "content": response.content})
-            said += [b.text for b in response.content if b.type == "text"]
-            if response.stop_reason != "tool_use":
+            for key, value in answer["usage"].items():
+                usage[key] = usage.get(key, 0) + value
+            content = without_thinking(answer["message"].get("content") or "")
+            tool_calls = answer["message"].get("tool_calls") or []
+            kept: dict[str, Any] = {"role": "assistant", "content": content}
+            if tool_calls:
+                kept["tool_calls"] = tool_calls
+            self.messages.append(kept)
+            if content:
+                said.append(content)
+            if not tool_calls:
                 break
-            self.messages.append({"role": "user", "content": self._run_tools(response.content)})
+            self.messages += [self._run_tool(call) for call in tool_calls]
         return {
-            "reply": "\n".join(said).strip(),
-            "model": response.model,
-            "stop_reason": response.stop_reason,
+            "reply": "\n".join(said),
+            "model": answer["model"],
+            "stop_reason": answer["finish_reason"],
             "usage": usage,
             "model_calls": calls,
         }
 
-    def _run_tools(self, content: list[Any]) -> list[dict[str, Any]]:
-        results = []
-        for block in content:
-            if block.type != "tool_use":
-                continue
-            result = self.session.call(block.name, block.input)
-            results.append(
-                {
-                    "type": "tool_result",
-                    "tool_use_id": block.id,
-                    "content": json.dumps(result, sort_keys=True),
-                    "is_error": "error" in result,
-                }
-            )
-        return results
+    def _run_tool(self, call: dict[str, Any]) -> dict[str, Any]:
+        function = call["function"]
+        raw = function.get("arguments") or "{}"
+        try:
+            # Most servers send text. Some llama.cpp versions send the object itself.
+            args = json.loads(raw) if isinstance(raw, str) else raw
+            if not isinstance(args, dict):
+                raise ValueError("expected an object")
+        except ValueError as exc:
+            result = self.session.reject(function["name"], f"arguments aren't valid JSON: {exc}")
+        else:
+            result = self.session.call(function["name"], args)
+        return {
+            "role": "tool",
+            "tool_call_id": call.get("id") or "",
+            "content": json.dumps(result, sort_keys=True),
+        }
+
+
+def without_thinking(text: str) -> str:
+    """Drops reasoning that the server left in the reply. Customers should never see it."""
+    return re.sub(r"<think>.*?(?:</think>|$)", "", text, flags=re.DOTALL).strip()

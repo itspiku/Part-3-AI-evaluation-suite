@@ -21,16 +21,15 @@ HANDOVER_REASONS = [
 
 
 def _tool(name: str, description: str, properties: dict[str, Any]) -> dict[str, Any]:
+    parameters = {
+        "type": "object",
+        "properties": properties,
+        "required": list(properties),
+        "additionalProperties": False,
+    }
     return {
-        "name": name,
-        "description": description,
-        "strict": True,
-        "input_schema": {
-            "type": "object",
-            "properties": properties,
-            "required": list(properties),
-            "additionalProperties": False,
-        },
+        "type": "function",
+        "function": {"name": name, "description": description, "parameters": parameters},
     }
 
 
@@ -105,6 +104,11 @@ class StoreSession:
         except (TypeError, KeyError, AttributeError, ValueError) as exc:
             action.outcome, action.detail = "error", str(exc)
             return {"error": f"invalid arguments: {exc}"}
+
+    def reject(self, tool: str, problem: str) -> dict[str, Any]:
+        """Records a tool call that was too broken to run."""
+        self.world.actions.append(Action(tool=tool, args={}, outcome="error", detail=problem))
+        return {"error": problem}
 
     def _own_order(self, order_id: str) -> Order:
         order = self.world.order(order_id)

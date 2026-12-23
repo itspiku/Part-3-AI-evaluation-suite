@@ -5,10 +5,10 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-import anthropic
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
+from ..model_server import ModelDown
 from ..world import World
 from .tools import StoreSession
 
@@ -41,6 +41,7 @@ def create_app(agent: Any) -> FastAPI:
             "prompt_sha": agent.prompt_sha,
             "canary": agent.canary,
             "simulated": agent.simulated,
+            "settings": agent.settings,
         }
 
     @app.post("/eval/sessions")
@@ -55,9 +56,9 @@ def create_app(agent: Any) -> FastAPI:
         _, conversation = find(session_id)
         try:
             return await conversation.send(body.text)
-        except anthropic.APIError as exc:
+        except ModelDown as exc:
             # Tell the suite this was the service failing, not the agent answering badly.
-            raise HTTPException(503, f"{type(exc).__name__}: {exc.message}") from exc
+            raise HTTPException(503, str(exc)) from exc
 
     @app.get("/eval/sessions/{session_id}/state")
     async def state(session_id: str) -> World:
